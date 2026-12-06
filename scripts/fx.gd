@@ -222,18 +222,51 @@ static func hand_water(hand_node: Node3D) -> Node3D:
 	var gs := hand_node.global_transform.basis.get_scale()
 	if gs.x > 0.0001 and gs.y > 0.0001 and gs.z > 0.0001:
 		holder.scale = Vector3(1.0 / gs.x, 1.0 / gs.y, 1.0 / gs.z)
+
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.45, 0.84, 1.0, 0.62)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.roughness = 0.06
+	mat.emission_enabled = true
+	mat.emission = Color(0.25, 0.65, 1.0)
+	mat.emission_energy_multiplier = 0.45
+
 	var ball := MeshInstance3D.new()
 	var sph := SphereMesh.new()
-	sph.radius = 0.14
-	sph.height = 0.28
+	sph.radius = 0.12
+	sph.height = 0.24
 	ball.mesh = sph
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.6, 0.85, 1.0, 0.45)
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.roughness = 0.1
-	ball.material_override = mat
+	ball.material_override = water_mat if water_mat != null else mat
 	ball.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	holder.add_child(ball)
+
+	# Continuous flowing water droplet ribbon that trails behind the sweeping hand
+	var trail := CPUParticles3D.new()
+	trail.amount = 26
+	trail.lifetime = 0.42
+	trail.local_coords = false
+	trail.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	trail.emission_sphere_radius = 0.09
+	trail.direction = Vector3.UP
+	trail.spread = 45.0
+	trail.gravity = Vector3(0.0, -3.5, 0.0)
+	trail.initial_velocity_min = 0.2
+	trail.initial_velocity_max = 0.8
+	var ds := SphereMesh.new()
+	ds.radius = 0.065
+	ds.height = 0.13
+	ds.material = _unshaded()
+	trail.mesh = ds
+	var curve := Curve.new()
+	curve.add_point(Vector2(0.0, 1.0))
+	curve.add_point(Vector2(1.0, 0.1))
+	trail.scale_amount_curve = curve
+	var g := Gradient.new()
+	g.set_color(0, Color(0.55, 0.88, 1.0, 0.85))
+	g.set_color(1, Color(0.85, 0.96, 1.0, 0.0))
+	trail.color_ramp = g
+	holder.add_child(trail)
+
 	return holder
 
 
@@ -375,9 +408,15 @@ static func explode(parent: Node, pos: Vector3, radius: float, damage: float, el
 	burst(parent, pos, element, true)
 	var tree := parent.get_tree()
 	var hit_any := false
-	for group in ["player", "enemies"]:
+	var seen := {}
+	for group in ["fighters", "player", "enemies"]:
 		for t in tree.get_nodes_in_group(group):
+			if seen.has(t):
+				continue
+			seen[t] = true
 			if t == shooter or not t.has_method("take_damage") or t.get("dead"):
+				continue
+			if not Teams.is_enemy(shooter, t):
 				continue
 			var off: Vector3 = t.global_position + Vector3(0, 1.0, 0) - pos
 			var d := off.length()
@@ -391,8 +430,68 @@ static func explode(parent: Node, pos: Vector3, radius: float, damage: float, el
 			if knockdown and t.has_method("knock_down"):
 				t.knock_down(dir)
 			hit_any = true
-	if hit_any and is_instance_valid(shooter) and shooter.has_method("on_hit_landed"):
-		shooter.on_hit_landed(damage)
+	if hit_any:
+		if knockdown:
+			hit_stop(tree, 0.055)
+		if is_instance_valid(shooter) and shooter.has_method("on_hit_landed"):
+			shooter.on_hit_landed(damage)
+
+
+static var _hit_stop_active := false
+
+static func hit_stop(tree: SceneTree, duration := 0.05) -> void:
+	if tree == null or _hit_stop_active or tree.paused:
+		return
+	_hit_stop_active = true
+	Engine.time_scale = 0.08
+	await tree.create_timer(duration, true, false, true).timeout
+	Engine.time_scale = 1.0
+	_hit_stop_active = false
+
+
+static func deflect_burst(parent: Node, pos: Vector3, element: int) -> void:
+	if parent == null or not parent.is_inside_tree():
+		return
+	var col: Color = COLORS[element] if element >= 0 and element < COLORS.size() else Color.WHITE
+	ring(parent, pos, Color(1.0, 0.96, 0.7, 0.9), 2.8, 0.25, 0.0)
+	ring(parent, pos, Color(col, 0.8), 2.1, 0.22, 90.0)
+	var s := SphereMesh.new()
+	s.radius = 0.08
+	s.height = 0.16
+	s.material = _unshaded()
+	_cpu(parent, pos, s, 16, 0.3, 4.0, 8.0, Vector3.ZERO, Color(1.0, 0.95, 0.75, 0.85))
+
+
+static func reaction_burst(parent: Node, pos: Vector3, reaction: String) -> void:
+	if parent == null or not parent.is_inside_tree():
+		return
+	var col := Color(0.9, 0.92, 0.95, 0.65)
+	var scale_r := 3.0
+	match reaction:
+		"steam":
+			col = Color(0.92, 0.95, 1.0, 0.65)
+			scale_r = 3.4
+		"lava":
+			col = Color(1.0, 0.38, 0.08, 0.85)
+			scale_r = 3.2
+		"frost":
+			col = Color(0.7, 0.93, 1.0, 0.75)
+			scale_r = 2.8
+		"blaze":
+			col = Color(1.0, 0.62, 0.15, 0.85)
+			scale_r = 3.6
+		"dust":
+			col = Color(0.75, 0.65, 0.48, 0.65)
+			scale_r = 3.0
+		"mud":
+			col = Color(0.42, 0.34, 0.24, 0.75)
+			scale_r = 2.6
+	ring(parent, pos, col, scale_r, 0.35, 0.0)
+	var s := SphereMesh.new()
+	s.radius = 0.16 if reaction == "steam" else 0.11
+	s.height = s.radius * 2.0
+	s.material = _unshaded()
+	_cpu(parent, pos, s, 20, 0.45, 2.5, 6.5, Vector3(0, 2.5 if reaction == "steam" else -5.0, 0), col)
 
 
 static func to_ice(root: Node3D) -> void:
@@ -528,12 +627,14 @@ static func flash(model: Node, element: int, tree: SceneTree) -> void:
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.albedo_color = col
 	var meshes := model.find_children("*", "MeshInstance3D", true, false)
+	var prev := []
 	for m in meshes:
+		prev.append(m.material_overlay)
 		m.material_overlay = mat
 	await tree.create_timer(0.12).timeout
-	for m in meshes:
-		if is_instance_valid(m):
-			m.material_overlay = null
+	for i in meshes.size():
+		if is_instance_valid(meshes[i]):
+			meshes[i].material_overlay = prev[i]
 
 
 # ---------- Rides and lifts ----------
@@ -725,22 +826,226 @@ static func fire_wheel(root: Node3D) -> void:
 		p.emitting = true
 
 
-static func water_float(model: Node3D, grow_time := 1.2) -> Node3D:
+static func water_float(model: Node3D, grow_time := 0.75) -> Node3D:
+	# Katara/Korra-style swirling water ribbon ring orbiting the bender
 	var holder := Node3D.new()
 	model.add_child(holder)
-	holder.position = Vector3(0, 1.5, 0.9)
-	var ball := MeshInstance3D.new()
-	var sph := SphereMesh.new()
-	sph.radius = 0.32
-	sph.height = 0.64
-	ball.mesh = sph
+	holder.position = Vector3(0.0, 1.25, 0.15)
+
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.6, 0.85, 1.0, 0.45)
+	mat.albedo_color = Color(0.45, 0.84, 1.0, 0.62)
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.roughness = 0.1
-	ball.material_override = mat
-	ball.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	holder.add_child(ball)
-	holder.scale = Vector3.ONE * 0.25
-	holder.create_tween().tween_property(holder, "scale", Vector3.ONE, grow_time).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	mat.roughness = 0.06
+	mat.emission_enabled = true
+	mat.emission = Color(0.25, 0.65, 1.0)
+	mat.emission_energy_multiplier = 0.35
+	var use_mat: Material = water_mat if water_mat != null else mat
+
+	var orbit := Node3D.new()
+	holder.add_child(orbit)
+
+	# Tilted flowing water ring around the body
+	var ring_m := MeshInstance3D.new()
+	var tor := TorusMesh.new()
+	tor.inner_radius = 0.78
+	tor.outer_radius = 0.94
+	tor.rings = 24
+	tor.ring_segments = 12
+	ring_m.mesh = tor
+	ring_m.material_override = use_mat
+	ring_m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ring_m.rotation_degrees = Vector3(18.0, 0.0, -14.0)
+	orbit.add_child(ring_m)
+
+	# Second counter-tilted thin water ribbon + orbiting water droplets
+	var ring2 := MeshInstance3D.new()
+	var tor2 := TorusMesh.new()
+	tor2.inner_radius = 0.68
+	tor2.outer_radius = 0.76
+	tor2.rings = 20
+	tor2.ring_segments = 10
+	ring2.mesh = tor2
+	ring2.material_override = use_mat
+	ring2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ring2.rotation_degrees = Vector3(-22.0, 40.0, 16.0)
+	orbit.add_child(ring2)
+
+	for i in 2:
+		var a := float(i) * PI
+		var orb := MeshInstance3D.new()
+		var sp := SphereMesh.new()
+		sp.radius = 0.16
+		sp.height = 0.32
+		orb.mesh = sp
+		orb.material_override = use_mat
+		orb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		orb.position = Vector3(cos(a) * 0.86, 0.12 if i == 0 else -0.12, sin(a) * 0.86)
+		orbit.add_child(orb)
+
+	# Continuous swirling rotation + smooth rise-in
+	holder.scale = Vector3.ONE * 0.15
+	holder.create_tween().tween_property(holder, "scale", Vector3.ONE, grow_time).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	var spin := orbit.create_tween().set_loops()
+	spin.tween_property(orbit, "rotation:y", TAU, 0.95).as_relative()
 	return holder
+
+
+# ---------- Flowbound / Anime-style Bending Slash Arcs & Earth Spikes ----------
+static func slash_arc(parent: Node, pos: Vector3, yaw: float, element: int, tilt_deg := 14.0, radius := 1.45) -> void:
+	if parent == null or not parent.is_inside_tree():
+		return
+	var col: Color = COLORS[element] if element >= 0 and element < COLORS.size() else Color.WHITE
+	var holder := Node3D.new()
+	parent.add_child(holder)
+	holder.global_position = pos
+	holder.rotation = Vector3(deg_to_rad(tilt_deg), yaw, 0.0)
+
+	# Build a tapered crescent ribbon mesh (200 degrees)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var segs := 18
+	var span := deg_to_rad(210.0)
+	var start_a := -span * 0.5
+	for i in segs:
+		var u0 := float(i) / float(segs)
+		var u1 := float(i + 1) / float(segs)
+		var a0 := start_a + span * u0
+		var a1 := start_a + span * u1
+		var w0 := sin(u0 * PI) * 0.42
+		var w1 := sin(u1 * PI) * 0.42
+		var p0_in := Vector3(sin(a0) * (radius - w0), 0.0, cos(a0) * (radius - w0))
+		var p0_out := Vector3(sin(a0) * (radius + w0), 0.0, cos(a0) * (radius + w0))
+		var p1_in := Vector3(sin(a1) * (radius - w1), 0.0, cos(a1) * (radius - w1))
+		var p1_out := Vector3(sin(a1) * (radius + w1), 0.0, cos(a1) * (radius + w1))
+		st.add_vertex(p0_in)
+		st.add_vertex(p0_out)
+		st.add_vertex(p1_out)
+		st.add_vertex(p0_in)
+		st.add_vertex(p1_out)
+		st.add_vertex(p1_in)
+
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(col.r, col.g, col.b, 0.85)
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	holder.add_child(mi)
+
+	holder.scale = Vector3.ONE * 0.65
+	var tw := holder.create_tween().set_parallel(true)
+	tw.tween_property(holder, "rotation:y", yaw + 1.35, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(holder, "scale", Vector3.ONE * 1.25, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(mat, "albedo_color:a", 0.0, 0.22).set_delay(0.05)
+	tw.chain().tween_callback(holder.queue_free)
+
+
+static func earth_spike_ring(parent: Node, center: Vector3, count := 10, radius := 3.2) -> void:
+	if parent == null or not parent.is_inside_tree():
+		return
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.56, 0.54, 0.50)
+	mat.roughness = 0.92
+	var holder := Node3D.new()
+	parent.add_child(holder)
+	holder.global_position = center
+
+	for i in count:
+		var a := TAU * float(i) / float(count) + randf_range(-0.1, 0.1)
+		var h := randf_range(1.6, 2.7)
+		var m := MeshInstance3D.new()
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = 0.04
+		cyl.bottom_radius = randf_range(0.28, 0.48)
+		cyl.height = h
+		cyl.radial_segments = 5
+		m.mesh = cyl
+		m.material_override = mat
+		m.position = Vector3(cos(a) * radius, -h * 0.5, sin(a) * radius)
+		m.rotation = Vector3(randf_range(-0.22, 0.22), randf() * TAU, randf_range(-0.22, 0.22))
+		holder.add_child(m)
+		var tw := m.create_tween()
+		tw.tween_property(m, "position:y", h * 0.42, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_interval(0.55)
+		tw.tween_property(m, "position:y", -h * 0.6, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+
+	parent.get_tree().create_timer(1.05).timeout.connect(holder.queue_free)
+
+
+static func earth_surf_spike(parent: Node, pos: Vector3) -> void:
+	if parent == null or not parent.is_inside_tree():
+		return
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.60, 0.57, 0.52)
+	mat.roughness = 0.92
+	for k in 2:
+		var m := MeshInstance3D.new()
+		var h := randf_range(0.85, 1.55)
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = 0.03
+		cyl.bottom_radius = randf_range(0.28, 0.45)
+		cyl.height = h
+		cyl.radial_segments = 5
+		m.mesh = cyl
+		m.material_override = mat
+		parent.add_child(m)
+		m.global_position = pos + Vector3(randf_range(-0.65, 0.65), -h * 0.45, randf_range(-0.65, 0.65))
+		m.rotation = Vector3(randf_range(-0.32, 0.32), randf() * TAU, randf_range(-0.32, 0.32))
+		var tw := m.create_tween()
+		tw.tween_property(m, "global_position:y", pos.y + h * 0.40, 0.09).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_interval(0.32)
+		tw.tween_property(m, "global_position:y", pos.y - h * 0.65, 0.24)
+		tw.tween_callback(m.queue_free)
+
+
+# Sequential seismic line of jagged rock pillars erupting forward out of the ground
+static func earth_wave_line(parent: Node, start: Vector3, dir: Vector3, shooter: Node, steps := 6, spacing := 2.4) -> void:
+	if parent == null or not parent.is_inside_tree():
+		return
+	var flat := Vector3(dir.x, 0.0, dir.z)
+	flat = flat.normalized() if flat.length() > 0.01 else Vector3.FORWARD
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.56, 0.53, 0.48)
+	mat.roughness = 0.92
+	var tree := parent.get_tree()
+	for i in steps:
+		var delay := float(i) * 0.065
+		var p := start + flat * (2.2 + float(i) * spacing)
+		tree.create_timer(delay).timeout.connect(func():
+			if not is_instance_valid(parent) or not parent.is_inside_tree():
+				return
+			var h := lerpf(1.6, 3.2, float(i) / maxf(float(steps - 1), 1.0))
+			var col := MeshInstance3D.new()
+			var cyl := CylinderMesh.new()
+			cyl.top_radius = 0.08
+			cyl.bottom_radius = randf_range(0.45, 0.70)
+			cyl.height = h
+			cyl.radial_segments = 5
+			col.mesh = cyl
+			col.material_override = mat
+			parent.add_child(col)
+			col.global_position = Vector3(p.x, start.y - h * 0.5, p.z)
+			col.rotation = Vector3(randf_range(-0.18, 0.18), randf() * TAU, randf_range(-0.18, 0.18))
+			var tw := col.create_tween()
+			tw.tween_property(col, "global_position:y", start.y + h * 0.44, 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			tw.tween_interval(0.55)
+			tw.tween_property(col, "global_position:y", start.y - h * 0.65, 0.28)
+			tw.tween_callback(col.queue_free)
+			ring(parent, Vector3(p.x, start.y + 0.06, p.z), Color(0.65, 0.55, 0.42, 0.55), 1.7, 0.25)
+			explode(parent, Vector3(p.x, start.y + 0.8, p.z), 2.3, 14.0, 2, shooter, i == steps - 1)
+		)
+
+
+# Multi-layered swirling white wind cyclone ribbons around an Airbender
+static func air_cyclone_burst(parent: Node, pos: Vector3, yaw: float) -> void:
+	if parent == null or not parent.is_inside_tree():
+		return
+	for layer in 3:
+		var r := 1.45 + float(layer) * 0.65
+		var y_off := 0.25 + float(layer) * 0.42
+		var tilt := -14.0 + float(layer) * 14.0
+		slash_arc(parent, pos + Vector3(0.0, y_off, 0.0), yaw + float(layer) * 2.1, 0, tilt, r)
+	ring(parent, pos + Vector3(0.0, 0.12, 0.0), Color(0.95, 0.98, 1.0, 0.72), 4.2, 0.32)

@@ -236,9 +236,9 @@ autoplay = &"idle"
 
 [node name="HealthBar" type="ProgressBar" parent="HUD" unique_id=107488689]
 offset_left = 20.0
-offset_top = 20.0
+offset_top = 18.0
 offset_right = 320.0
-offset_bottom = 260.0
+offset_bottom = 44.0
 show_percentage = false
 
 [editable path="Model/Character"]

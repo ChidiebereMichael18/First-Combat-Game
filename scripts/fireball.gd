@@ -93,6 +93,30 @@ func _apply_hit_to(hit_node: Node) -> bool:
 		return false
 	if "owner_node" in hit_node and hit_node.owner_node == shooter:
 		return false
+	if hit_node.has_meta("team") and not Teams.is_enemy(shooter, hit_node):
+		return false
+
+	# Perfect Guard / Deflect: bounce the projectile back at the original attacker!
+	if hit_node.has_method("can_deflect") and hit_node.can_deflect():
+		var old_shooter := shooter
+		shooter = hit_node
+		target = old_shooter as Node3D
+		if is_instance_valid(old_shooter) and old_shooter is Node3D:
+			var back := ((old_shooter as Node3D).global_position + Vector3(0, 1.0, 0) - global_position)
+			direction = back.normalized() if back.length() > 0.1 else -direction
+		else:
+			direction = -direction
+		speed *= 1.35
+		damage *= 1.25
+		fall = 0.0
+		if direction.length() > 0.01:
+			look_at(global_position + direction, Vector3.UP)
+		hit_node.on_deflect(self)
+		Fx.deflect_burst(get_parent(), global_position, element)
+		Fx.hit_stop(get_tree(), 0.055)
+		if has_node("/root/Audio"):
+			get_node("/root/Audio").call("sfx", "deflect", global_position, 1.0)
+		return true
 
 	if explode_radius > 0.0:
 		_detonate()
@@ -103,7 +127,10 @@ func _apply_hit_to(hit_node: Node) -> bool:
 	hit_node.take_damage(damage, direction * knockback)
 	if knockdown and hit_node.has_method("knock_down"):
 		hit_node.knock_down(direction)
+		Fx.hit_stop(get_tree(), 0.05)
 	_spawn_hit()
+	if has_node("/root/Audio"):
+		get_node("/root/Audio").call("hit", element, global_position, knockdown)
 	if is_instance_valid(shooter) and shooter.has_method("on_hit_landed"):
 		shooter.on_hit_landed(damage)
 	if not pierce:
@@ -150,9 +177,14 @@ func _on_area_entered(other: Area3D) -> void:
 		return
 	if other.shooter == shooter:
 		return
+	if not Teams.is_enemy(shooter, other.shooter):
+		return
 	var other_el: int = other.element
 	if element < 0 or other_el < 0:
 		return
+	var rx := Clash.reaction(element, other_el)
+	if rx != "" and get_instance_id() < other.get_instance_id():
+		Fx.reaction_burst(get_parent(), (global_position + other.global_position) * 0.5, rx)
 	var i_lose := Clash.beats(other_el, element) or other_el == element
 	var i_win := Clash.beats(element, other_el)
 	if i_lose and not (pierce and i_win):

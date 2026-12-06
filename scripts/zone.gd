@@ -109,7 +109,9 @@ func _physics_process(delta: float) -> void:
 
 
 func _valid(b: Node) -> bool:
-	return b != shooter and b.has_method("take_damage") and b.has_method("knock_down") and not b.get("dead")
+	if b == shooter or not b.has_method("take_damage") or not b.has_method("knock_down") or b.get("dead"):
+		return false
+	return Teams.is_enemy(shooter, b)
 
 
 func _away(b: Node3D) -> Vector3:

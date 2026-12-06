@@ -23,6 +23,11 @@
 [ext_resource type="Animation" uid="uid://csnv4lmaxsegq" path="res://assets/models/anims/kick.res" id="21_f77hm"]
 [ext_resource type="Animation" uid="uid://dgtuto6lrjl55" path="res://assets/models/anims/run.res" id="22_1onj4"]
 [ext_resource type="Animation" uid="uid://1be1c578cd5p" path="res://assets/models/anims/uppercut.res" id="23_gkic1"]
+[ext_resource type="Animation" uid="uid://wwapv8n3ppqc" path="res://assets/models/anims/dodge.res" id="24_dodge"]
+[ext_resource type="Animation" uid="uid://dk3pgq455fxhw" path="res://assets/models/anims/earthBlock.res" id="25_eblk"]
+[ext_resource type="Animation" uid="uid://cbd6sb1foe51c" path="res://assets/models/anims/landing.res" id="26_land"]
+[ext_resource type="Animation" uid="uid://d2umqyauogd24" path="res://assets/models/anims/rise.res" id="27_rise"]
+[ext_resource type="Animation" uid="uid://s4cr7b3cv6sq" path="res://assets/models/anims/waterBend.res" id="28_wbnd"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_u8vuu"]
 
@@ -32,14 +37,19 @@ _data = {
 &"block": ExtResource("13_3wnqi"),
 &"cast2": ExtResource("14_pu3vh"),
 &"death": ExtResource("15_xqcs3"),
+&"dodge": ExtResource("24_dodge"),
+&"earthBlock": ExtResource("25_eblk"),
 &"fall": ExtResource("16_w1t5c"),
 &"flip": ExtResource("17_1dcnn"),
 &"hit": ExtResource("18_m4pat"),
 &"idle": ExtResource("19_8wd7x"),
 &"jump": ExtResource("20_p4kxn"),
 &"kick": ExtResource("21_f77hm"),
+&"landing": ExtResource("26_land"),
+&"rise": ExtResource("27_rise"),
 &"run": ExtResource("22_1onj4"),
-&"uppercut": ExtResource("23_gkic1")
+&"uppercut": ExtResource("23_gkic1"),
+&"waterBend": ExtResource("28_wbnd")
 }
 
 [node name="Fighter" type="CharacterBody3D" unique_id=557083646]

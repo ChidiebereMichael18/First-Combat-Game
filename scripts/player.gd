@@ -56,6 +56,7 @@ signal health_changed(value: float)
 @export var cam_turn_speed := 2.0
 @export var aim_assist_deg := 0.0
 @export var land_min_drop := 1.0
+@export var fall_depth := 18.0
 
 # Element numbers used everywhere in this script
 const AIR := 0
@@ -74,6 +75,7 @@ var shake := 0.0
 @onready var model: Node3D = $Model
 @onready var anim: AnimationPlayer = $Anim
 @onready var hand: Node3D = %HandMarker
+@onready var hand_l: Node3D = get_node_or_null("%HandMarkerL")
 @onready var foot: Node3D = get_node_or_null("%FootMarker")
 @onready var health_bar: ProgressBar = $HUD/HealthBar
 
@@ -82,10 +84,22 @@ var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var jumps := 0                   # 0 = on the ground, 1 = jumped, 2 = double-jumped
 var jumping := false             # true while mid-jump in the air
 var busy := false
+var in_move := false             # true while _run_move is driving the current clip
 var flipping := false            # the double-jump flip is playing
 var flip_busy := false           # fallback flip is playing
+var deflect_t := 0.0             # perfect-guard deflect window
+var flow := 0.0                  # 0..100 Avatar Flow / Chi meter (press E at 100%)
+var _surf_spike_t := 0.0
+var _hud_cd_slots: Array = []    # cooldown pills on HUD
+var _hud_el_badge: PanelContainer = null
+var _hud_toast: Label = null
+var _hud_hp_fill: StyleBoxFlat = null
+var _hud_flow_bar: ProgressBar = null
+var _hud_flow_label: Label = null
 var current_anim := ""
 var floor_y := 0.0               # height of the ground you last stood on
+var kill_set := false
+var kill_y := -18.0
 var health := 100.0
 var dead := false
 var down := false                # knocked down (falling -> lying -> rising)
@@ -109,6 +123,7 @@ var inv := 0.0                   # invulnerable time left (dodge)
 var dodge_cd := 0.0
 var dodge_t := 0.0
 var dodge_vec := Vector3.ZERO
+var touch_mode := false
 var hand_fx: Array = []          # water in the hands and floating in front during water moves
 
 var cam_yaw := 0.0
@@ -143,7 +158,10 @@ func _ready() -> void:
 	collision_layer = 1
 	collision_mask = 1 | 2           # the floor and the shield walls
 	add_to_group("player")
+	add_to_group("fighters")
+	set_meta("team", 0)
 	_check_assets()
+	_ensure_bone_markers()
 	Fx.setup(element_scenes, defense_scenes)
 	anim.animation_finished.connect(_on_anim_finished)
 	health = max_health
@@ -157,15 +175,13 @@ func _ready() -> void:
 			anim.get_animation(c).loop_mode = Animation.LOOP_LINEAR
 
 	# One-shot clips
-	for c in ["jump", "Jump", "fall", "Fall", "rise", "Rise", "death", "Death", "die", "dodge", "Roll", "roll", "flip"]:
+	for c in ["jump", "Jump", "fall", "Fall", "rise", "Rise", "death", "Death", "die", "dodge", "Roll", "roll", "flip", "landing", "attack", "kick", "uppercut", "cast2", "earthBlock", "waterBend", "hit"]:
 		if anim.has_animation(c):
 			anim.get_animation(c).loop_mode = Animation.LOOP_NONE
 
-	element_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	element_label.position = Vector2(20, 52)
-	element_label.add_theme_font_size_override("font_size", 20)
-	$HUD.add_child(element_label)
+	_build_hud()
 	_update_element_label()
+	JapaneseTheme.style_fighter(self, element)
 
 	# Mouse controls camera look smoothly; press Esc or Tab to toggle cursor
 	cam_yaw = deg_to_rad(cam_yaw_deg)
@@ -174,9 +190,203 @@ func _ready() -> void:
 	pivot.global_position = global_position + Vector3(0, 1, 0)
 	pivot.rotation = Vector3(0.0, cam_yaw, 0.0)
 	spring.rotation = Vector3(deg_to_rad(cam_pitch), 0.0, 0.0)
-	spring.collision_mask = 0
+	spring.collision_mask = 1
+	spring.add_excluded_object(get_rid())
 	spring.spring_length = cam_min_dist
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _ensure_bone_markers() -> void:
+	var skel: Skeleton3D = model.find_child("Skeleton3D", true, false) as Skeleton3D
+	if skel == null:
+		return
+	if hand == null:
+		hand = _attach_bone_marker(skel, ["mixamorig_RightHand", "RightHand"], "HandMarker")
+	if hand_l == null:
+		hand_l = _attach_bone_marker(skel, ["mixamorig_LeftHand", "LeftHand"], "HandMarkerL")
+	if foot == null:
+		foot = _attach_bone_marker(skel, ["mixamorig_RightFoot", "RightFoot"], "FootMarker")
+
+
+func _attach_bone_marker(skel: Skeleton3D, bone_names: Array, marker_name: String) -> Marker3D:
+	for bn in bone_names:
+		var idx := skel.find_bone(bn)
+		if idx >= 0:
+			var ba := BoneAttachment3D.new()
+			ba.bone_name = bn
+			ba.bone_idx = idx
+			var mk := Marker3D.new()
+			mk.name = marker_name
+			ba.add_child(mk)
+			skel.add_child(ba)
+			return mk
+	return null
+
+
+func _build_hud() -> void:
+	# Style health bar cleanly
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(0.08, 0.09, 0.13, 0.85)
+	bg.set_corner_radius_all(8)
+	bg.border_color = Color(1, 1, 1, 0.2)
+	bg.set_border_width_all(2)
+	health_bar.add_theme_stylebox_override("background", bg)
+
+	_hud_hp_fill = StyleBoxFlat.new()
+	_hud_hp_fill.bg_color = Color(0.26, 0.84, 0.45)
+	_hud_hp_fill.set_corner_radius_all(6)
+	health_bar.add_theme_stylebox_override("fill", _hud_hp_fill)
+
+	# Element badge + controls
+	element_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	element_label.position = Vector2(20, 74)
+	element_label.add_theme_font_size_override("font_size", 15)
+	element_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	element_label.add_theme_constant_override("outline_size", 3)
+	$HUD.add_child(element_label)
+
+	# Flow / Chi meter right below HealthBar
+	_hud_flow_bar = ProgressBar.new()
+	_hud_flow_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud_flow_bar.position = Vector2(20, 50)
+	_hud_flow_bar.size = Vector2(240, 16)
+	_hud_flow_bar.max_value = 100.0
+	_hud_flow_bar.value = 0.0
+	_hud_flow_bar.show_percentage = false
+	var fbg := StyleBoxFlat.new()
+	fbg.bg_color = Color(0.08, 0.09, 0.14, 0.82)
+	fbg.set_corner_radius_all(6)
+	_hud_flow_bar.add_theme_stylebox_override("background", fbg)
+	var ffill := StyleBoxFlat.new()
+	ffill.bg_color = Color(0.45, 0.72, 1.0)
+	ffill.set_corner_radius_all(5)
+	_hud_flow_bar.add_theme_stylebox_override("fill", ffill)
+	$HUD.add_child(_hud_flow_bar)
+
+	_hud_flow_label = Label.new()
+	_hud_flow_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud_flow_label.position = Vector2(268, 47)
+	_hud_flow_label.text = "FLOW 0%"
+	_hud_flow_label.add_theme_font_size_override("font_size", 14)
+	_hud_flow_label.add_theme_color_override("font_color", Color(0.75, 0.90, 1.0))
+	_hud_flow_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	_hud_flow_label.add_theme_constant_override("outline_size", 3)
+	$HUD.add_child(_hud_flow_label)
+
+	# Toast label (DEFLECT!, etc.)
+	_hud_toast = Label.new()
+	_hud_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud_toast.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_hud_toast.offset_top = -120
+	_hud_toast.offset_bottom = -70
+	_hud_toast.offset_left = -160
+	_hud_toast.offset_right = 160
+	_hud_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hud_toast.add_theme_font_size_override("font_size", 32)
+	_hud_toast.add_theme_color_override("font_color", Color(1.0, 0.95, 0.55))
+	_hud_toast.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	_hud_toast.add_theme_constant_override("outline_size", 5)
+	_hud_toast.modulate.a = 0.0
+	$HUD.add_child(_hud_toast)
+
+	# Bottom-center ability cooldown bar
+	var bar_holder := CenterContainer.new()
+	bar_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar_holder.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	bar_holder.offset_top = -76
+	bar_holder.offset_bottom = -16
+	$HUD.add_child(bar_holder)
+
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 10)
+	bar_holder.add_child(row)
+
+	_hud_cd_slots.clear()
+	for spec in [
+		{"key": "LMB / J", "name": "Light"},
+		{"key": "RMB / H", "name": "Heavy"},
+		{"key": "K",       "name": "Special"},
+		{"key": "F",       "name": "Guard"},
+		{"key": "Q",       "name": "Dodge"},
+	]:
+		var panel := PanelContainer.new()
+		panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		panel.custom_minimum_size = Vector2(104, 52)
+		var st := StyleBoxFlat.new()
+		st.bg_color = Color(0.09, 0.11, 0.16, 0.82)
+		st.set_corner_radius_all(8)
+		st.border_color = Color(1, 1, 1, 0.22)
+		st.set_border_width_all(2)
+		panel.add_theme_stylebox_override("panel", st)
+
+		var vb := VBoxContainer.new()
+		vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vb.alignment = BoxContainer.ALIGNMENT_CENTER
+		panel.add_child(vb)
+
+		var title := Label.new()
+		title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		title.text = spec["name"]
+		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		title.add_theme_font_size_override("font_size", 14)
+		vb.add_child(title)
+
+		var sub := Label.new()
+		sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		sub.text = spec["key"]
+		sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		sub.add_theme_font_size_override("font_size", 12)
+		sub.add_theme_color_override("font_color", Color(0.75, 0.82, 0.92))
+		vb.add_child(sub)
+
+		row.add_child(panel)
+		_hud_cd_slots.append({"panel": panel, "style": st, "sub": sub, "key": spec["key"]})
+
+
+func _show_toast(msg: String, col := Color(1.0, 0.95, 0.55)) -> void:
+	if _hud_toast == null:
+		return
+	_hud_toast.text = msg
+	_hud_toast.add_theme_color_override("font_color", col)
+	_hud_toast.modulate.a = 1.0
+	var tw := _hud_toast.create_tween()
+	tw.tween_interval(0.35)
+	tw.tween_property(_hud_toast, "modulate:a", 0.0, 0.35)
+
+
+func _update_hud() -> void:
+	if _hud_hp_fill != null:
+		var r := clampf(health / maxf(max_health, 1.0), 0.0, 1.0)
+		_hud_hp_fill.bg_color = Color(0.26, 0.84, 0.45) if r > 0.5 else (Color(0.95, 0.72, 0.2) if r > 0.25 else Color(0.92, 0.25, 0.22))
+	if _hud_flow_bar != null:
+		_hud_flow_bar.value = flow
+	if _hud_flow_label != null:
+		if flow >= 100.0:
+			_hud_flow_label.text = "FLOW READY [E]"
+			_hud_flow_label.add_theme_color_override("font_color", Color(1.0, 0.94, 0.48))
+		else:
+			_hud_flow_label.text = "FLOW %d%%" % int(flow)
+			_hud_flow_label.add_theme_color_override("font_color", Color(0.75, 0.90, 1.0))
+	if _hud_cd_slots.size() < 5:
+		return
+	var el_col: Color = Fx.COLORS[element] if element >= 0 and element < Fx.COLORS.size() else Color.WHITE
+	var cds := [light_cd, heavy_cd, special_cd, wall_cd, dodge_cd]
+	for i in 5:
+		var slot: Dictionary = _hud_cd_slots[i]
+		var cd: float = cds[i]
+		var st: StyleBoxFlat = slot["style"]
+		var sub: Label = slot["sub"]
+		if cd > 0.05:
+			st.border_color = Color(0.4, 0.42, 0.48, 0.4)
+			st.bg_color = Color(0.06, 0.07, 0.1, 0.65)
+			sub.text = "%.1fs" % cd
+			sub.add_theme_color_override("font_color", Color(0.95, 0.55, 0.45))
+		else:
+			st.border_color = Color(el_col, 0.75)
+			st.bg_color = Color(0.11, 0.13, 0.19, 0.85)
+			sub.text = slot["key"]
+			sub.add_theme_color_override("font_color", Color(0.85, 0.92, 1.0))
 
 
 # Fills any empty slot in the scene lists from your scene files, and prints what it found
@@ -264,13 +474,29 @@ func _smart_aim(from_pos: Vector3) -> Vector3:
 	return Vector3(base.x, -0.2, base.z).normalized()
 
 
+func _mouse_point(y: float) -> Vector3:
+	if touch_mode:
+		# no mouse on a phone: aim at the nearest enemy
+		var e := _nearest_enemy()
+		if e != null:
+			return Vector3(e.global_position.x, y, e.global_position.z)
+		var f := _facing()
+		return Vector3(global_position.x + f.x * 8.0, y, global_position.z + f.z * 8.0)
+	var mp := get_viewport().get_mouse_position()
+	var from := cam.project_ray_origin(mp)
+	var dirn := cam.project_ray_normal(mp)
+	var hit = Plane(Vector3.UP, y).intersects_ray(from, dirn)
+	if hit == null:
+		return Vector3.INF
+	return hit
+
+
 func _face(d: Vector3, rate: float, delta: float) -> void:
 	if d.length() < 0.01:
 		return
 	model.rotation.y = lerp_angle(model.rotation.y, atan2(d.x, d.z), rate * delta)
 
 
-# ---------- Input (Mouse Look + Left/Right Click + Dodge + Abilities) ----------
 # ---------- Input (Mouse Look + Left/Right Click + Dodge + Abilities) ----------
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -288,6 +514,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				KEY_4: _set_element(FIRE)
 				KEY_H: _heavy()
 				KEY_K: _special()
+				KEY_E: _flow_burst()
 				KEY_F: _guard_start()
 				KEY_Q: _dodge()
 				KEY_ESCAPE, KEY_TAB:
@@ -310,6 +537,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				MOUSE_BUTTON_XBUTTON1, MOUSE_BUTTON_XBUTTON2:
 					_dodge()
 
+
 func _aim_world_point(max_dist := 35.0) -> Vector3:
 	if cam == null:
 		return _target_point(max_dist)
@@ -328,12 +556,14 @@ func _aim_world_point(max_dist := 35.0) -> Vector3:
 		return hit["position"]
 	return to
 
+
 func add_shake(amount: float) -> void:
 	shake = maxf(shake, amount)
 
 
 func on_hit_landed(dmg: float) -> void:
 	add_shake(clampf(dmg * 0.01, 0.03, 0.18))
+	flow = minf(100.0, flow + 12.0)
 
 
 func _physics_process(delta: float) -> void:
@@ -350,7 +580,9 @@ func _physics_process(delta: float) -> void:
 	hit_cd = maxf(0.0, hit_cd - delta)
 	down_immune = maxf(0.0, down_immune - delta)
 	inv = maxf(0.0, inv - delta)
+	deflect_t = maxf(0.0, deflect_t - delta)
 	flinch = move_toward(flinch, 0.0, delta * 2.5)
+	_update_hud()
 
 	if dead:
 		_apply_gravity(delta)
@@ -382,10 +614,21 @@ func _physics_process(delta: float) -> void:
 	_move(delta)
 	_slide_with_knock(delta)
 	_check_landing()
+	if kill_set and global_position.y < kill_y:
+		print("PLAYER FELL | y=", snappedf(global_position.y, 0.1), " kill_y=", snappedf(kill_y, 0.1))
+		_die()
+		return
 	_update_animation()
 
 
 func _slide_with_knock(delta: float) -> void:
+	# a push from a hit never carries you off the edge of the arena
+	if knock.length() > 0.5 and is_on_floor():
+		var ahead := global_position + Vector3(knock.x, 0.0, knock.z).normalized() * 1.8
+		var q := PhysicsRayQueryParameters3D.create(ahead + Vector3(0, 0.6, 0), ahead + Vector3(0, -2.5, 0), 1)
+		q.exclude = [get_rid()]
+		if get_world_3d().direct_space_state.intersect_ray(q).is_empty():
+			knock = Vector3.ZERO
 	var saved := velocity
 	velocity.x += knock.x
 	velocity.z += knock.z
@@ -412,12 +655,15 @@ func _lifted() -> bool:
 
 func _apply_gravity(delta: float) -> void:
 	if _lifted():
-		return
+		return   # the element is carrying you
 	if is_on_floor() and velocity.y <= 0.0:
 		jumps = 0
 		jumping = false
 		lift_used = false
 		floor_y = global_position.y
+		if not kill_set:                       # the fall height is measured from the floor you first stand on
+			kill_set = true
+			kill_y = global_position.y - fall_depth
 	else:
 		velocity.y -= gravity * gravity_mult * delta
 
@@ -621,6 +867,11 @@ func _handle_slide() -> void:
 		_start_glide()
 	if gliding and (not shift or not moving or not is_on_floor() or down):
 		_stop_glide()
+	if gliding and element == EARTH:
+		_surf_spike_t -= get_physics_process_delta_time()
+		if _surf_spike_t <= 0.0:
+			_surf_spike_t = 0.075
+			Fx.earth_surf_spike(get_parent(), global_position)
 
 
 func _start_glide() -> void:
@@ -698,6 +949,8 @@ func _dodge() -> void:
 	dodge_t = dodge_duration
 	inv = dodge_duration + 0.12
 	dodge_cd = dodge_cooldown
+	if has_node("/root/Audio"):
+		get_node("/root/Audio").call("sfx", "dodge", global_position, -3.0)
 	flipping = false
 	jumping = false
 	busy = true
@@ -733,11 +986,14 @@ func _set_element(i: int) -> void:
 		element = i
 		if _lifted():
 			_build_lift_fx()
+		JapaneseTheme.style_fighter(self, element)
 		_update_element_label()
 
 
 func _update_element_label() -> void:
-	element_label.text = "Element: " + element_names[element] + "   (1 Air, 2 Water, 3 Earth, 4 Fire)\nLMB/J Light   RMB/H Heavy   K Special   F Shield   MouseSide/Q Dodge   Shift Slide"
+	element_label.text = "Element: %s   [1 Air | 2 Water | 3 Earth | 4 Fire]   Shift: Slide   F: Deflect/Wall" % element_names[element]
+	if element >= 0 and element < Fx.COLORS.size():
+		element_label.add_theme_color_override("font_color", Fx.COLORS[element].lightened(0.25))
 
 
 func _chest_pos(side := 0.0) -> Vector3:
@@ -750,15 +1006,7 @@ func _foot_pos() -> Vector3:
 
 
 func _nearest_enemy() -> Node3D:
-	var best: Node3D = null
-	var best_d := INF
-	for e in get_tree().get_nodes_in_group("enemies"):
-		if e is Node3D and not e.get("dead"):
-			var d := global_position.distance_to(e.global_position)
-			if d < best_d:
-				best_d = d
-				best = e
-	return best
+	return Teams.nearest_enemy(self)
 
 
 func _shoot(aim: Vector3, origin: Vector3, dmg: float, size: float, variant := 0, extra := {}) -> void:
@@ -768,29 +1016,43 @@ func _shoot(aim: Vector3, origin: Vector3, dmg: float, size: float, variant := 0
 
 
 # ---------- Move runner ----------
-func _run_move(clip: String, start: float, end: float, events: Array) -> bool:
+func _run_move(clip: String, start: float, end: float, events: Array, speed_mult := 1.0) -> bool:
 	if not anim.has_animation(clip):
 		push_warning("Animation not found: " + clip)
 		return false
+	var a := anim.get_animation(clip)
+	a.loop_mode = Animation.LOOP_NONE
+	var clip_len := maxf(a.length, 0.05)
+	var s_pos := clampf(start, 0.0, clip_len)
+	var e_pos := clampf(end, 0.0, clip_len)
 	move_id += 1
 	var my := move_id
-	var reverse := start > end
+	var reverse := s_pos > e_pos
 	busy = true
+	in_move = true
 	flipping = false
 	jumping = false
 	current_anim = clip
-	anim.play(clip, 0.08, -1.0 if reverse else 1.0, reverse)
-	anim.seek(start, true)
+	anim.speed_scale = 1.0
+	var spd := maxf(speed_mult, 0.2)
+	anim.play(clip, 0.06, -spd if reverse else spd, reverse)
+	anim.seek(s_pos, true)
 
 	for e in events:
-		await _wait_until(clip, e[0], my, reverse)
-		if move_id != my or dead or anim.current_animation != clip:
+		var ev_t := clampf(float(e[0]), 0.0, clip_len)
+		await _wait_until(clip, ev_t, my, reverse)
+		if move_id != my or dead or not is_inside_tree() or anim.current_animation != clip:
+			if move_id == my:
+				in_move = false
 			return false
 		e[1].call()
 
-	await _wait_until(clip, end, my, reverse)
-	if move_id != my or dead:
+	await _wait_until(clip, e_pos, my, reverse)
+	if move_id != my or dead or not is_inside_tree():
+		if move_id == my:
+			in_move = false
 		return false
+	in_move = false
 	busy = false
 	current_anim = ""
 	return true
@@ -806,15 +1068,17 @@ func _wait_until(clip: String, t: float, id: int, reverse := false) -> void:
 			return
 		await tree.process_frame
 
+
 # ---------- Light attack (Left Click / J) ----------
 func _light_steps() -> Array:
+	var list := Bend.combo_for(element)
 	if not _lifted():
-		return Bend.COMBO
+		return list
 	var out := []
-	for s in Bend.COMBO:
+	for s in list:
 		if s["from"] == "hand":
 			out.append(s)
-	return out
+	return out if not out.is_empty() else list
 
 
 func _attack() -> void:
@@ -853,7 +1117,13 @@ func _combo_step() -> void:
 	for i in rel.size():
 		events.append([rel[i], _step_hit.bind(step, i == rel.size() - 1)])
 
-	var finished: bool = await _run_move(step["clip"], step["start"], step["end"], events)
+	var use_water_fx: bool = element == WATER
+	if use_water_fx:
+		_water_hands(true, str(step["clip"]) == "waterBend")
+
+	var finished: bool = await _run_move(step["clip"], step["start"], step["end"], events, float(step.get("speed", 1.0)))
+	if use_water_fx:
+		_water_hands(false)
 	if not finished:
 		return
 	in_combo = false
@@ -863,14 +1133,23 @@ func _combo_step() -> void:
 func _step_hit(step: Dictionary, is_last: bool) -> void:
 	var origin := hand.global_position if step["from"] == "hand" else _foot_pos()
 	var st := Bend.step_style(step, element)
-	Bend.pattern(st["pat"], _smart_aim(origin), origin, global_position + Vector3(0, 1.2, 0),
+	var pat: String = st["pat"]
+	Bend.pattern(pat, _smart_aim(origin), origin, global_position + Vector3(0, 1.2, 0),
 		float(step["dmg"]), float(step["size"]), step_variant, st["extra"], _shoot)
+	# Anime-style crescent slash arc on sweeping kicks, uppercuts & ring attacks
+	var clip_name := str(step["clip"])
+	if clip_name in ["kick", "uppercut", "waterBend"] or pat == "ring":
+		var tilt := 18.0 if clip_name == "kick" else (-28.0 if clip_name == "uppercut" else 10.0)
+		Fx.slash_arc(get_parent(), global_position + Vector3(0, 1.05, 0), model.rotation.y, element, tilt, 1.55 if pat == "ring" else 1.35)
+	if element == EARTH and pat == "ring":
+		Fx.earth_spike_ring(get_parent(), Vector3(global_position.x, floor_y, global_position.z), 10, 3.2)
 	if is_last:
 		light_cd = light_cooldown
 
 
 func _cancel_combo() -> void:
 	in_combo = false
+	in_move = false
 	combo_index = 0
 	move_id += 1
 
@@ -883,6 +1162,9 @@ func _heavy() -> void:
 	light_cd = maxf(light_cd, 0.8)
 	var aim := _aim_direction()
 	model.rotation.y = atan2(aim.x, aim.z)
+	if element == WATER and anim.has_animation("waterBend"):
+		_water_move(_heavy_hit, 1.65)
+		return
 	var h: Dictionary = Bend.HEAVY
 	_run_move(h["clip"], h["start"], h["end"], [[h["release"], _heavy_hit]])
 
@@ -905,33 +1187,36 @@ func _earth_cast_clip() -> Array:
 
 
 # ---------- Water move ----------
-func _water_move(action: Callable) -> void:
+func _water_move(action: Callable, speed_override := 0.0) -> void:
 	if not anim.has_animation("waterBend"):
 		action.call()
 		return
-	_water_hands(true)
-	var ok: bool = await _run_move("waterBend", Bend.WATERBEND["start"], Bend.WATERBEND["gather"], [])
+	_water_hands(true, true)
+	Fx.ring(get_parent(), global_position + Vector3(0, 0.08, 0), Color(0.45, 0.84, 1.0, 0.55), 2.0, 0.35)
+	var spd := speed_override if speed_override > 0.0 else float(Bend.WATERBEND.get("speed", 1.45))
+	var ok: bool = await _run_move("waterBend", Bend.WATERBEND["start"], Bend.WATERBEND["gather"], [], spd)
 	if not ok or dead or down or frozen > 0.0:
 		_water_hands(false)
 		return
 	if anim.has_animation("attack"):
-		await _run_move("attack", 0.6, 1.45, [[1.05, action]])
+		await _run_move("attack", 0.6, 1.38, [[1.02, action]], 1.25)
 	else:
 		action.call()
 	_water_hands(false)
 
 
-func _water_hands(on: bool) -> void:
+func _water_hands(on: bool, with_orbit := true) -> void:
 	for n in hand_fx:
 		if is_instance_valid(n):
 			n.queue_free()
 	hand_fx.clear()
 	if not on:
 		return
-	for h in [hand, get_node_or_null("%HandMarkerL")]:
+	for h in [hand, hand_l]:
 		if h != null:
 			hand_fx.append(Fx.hand_water(h))
-	hand_fx.append(Fx.water_float(model))
+	if with_orbit:
+		hand_fx.append(Fx.water_float(model))
 
 
 # ---------- Defense (F) ----------
@@ -939,6 +1224,9 @@ func _guard_start() -> void:
 	if dead or down or _lifted() or flipping or frozen > 0.0:
 		return
 	_stop_glide()
+	deflect_t = 0.28   # brief perfect-guard window to deflect incoming projectiles back!
+	if has_node("/root/Audio"):
+		get_node("/root/Audio").call("sfx", "guard", global_position, -5.0)
 	if element == EARTH:
 		if wall_cd > 0.0 or defense_scenes.size() <= EARTH or defense_scenes[EARTH] == null:
 			return
@@ -976,6 +1264,37 @@ func _guard_end() -> void:
 	guarding = false
 	busy = false
 	current_anim = ""
+
+
+func can_deflect() -> bool:
+	return deflect_t > 0.0 and not dead and not down and frozen <= 0.0
+
+
+func on_deflect(_proj: Node) -> void:
+	deflect_t = 0.0
+	wall_cd = maxf(0.0, wall_cd - 0.5)
+	flow = minf(100.0, flow + 30.0)
+	add_shake(0.22)
+	_show_toast("DEFLECT!", Color(1.0, 0.96, 0.55))
+
+
+func _flow_burst() -> void:
+	if dead or down or frozen > 0.0 or flow < 100.0:
+		return
+	flow = 0.0
+	special_cd = 0.0
+	heavy_cd = 0.0
+	wall_cd = 0.0
+	dodge_cd = 0.0
+	_show_toast("AVATAR FLOW!", Color(1.0, 0.94, 0.48))
+	add_shake(0.30)
+	for el in 4:
+		Fx.slash_arc(get_parent(), global_position + Vector3(0, 1.0 + el * 0.15, 0), model.rotation.y + el * PI * 0.5, el, 14.0, 2.2)
+		Fx.ring(get_parent(), global_position + Vector3(0, 0.15, 0), Color(Fx.COLORS[el], 0.8), 5.5 + el * 0.8, 0.45)
+	Fx.earth_spike_ring(get_parent(), Vector3(global_position.x, floor_y, global_position.z), 12, 4.2)
+	Fx.explode(get_parent(), global_position + Vector3(0, 1.0, 0), 7.5, 32.0, element, self, true)
+	if has_node("/root/Audio"):
+		get_node("/root/Audio").call("sfx", "round_gong", global_position, 0.0, 0.05)
 
 
 func _spawn_defense() -> void:
@@ -1079,8 +1398,10 @@ func _earth_stone_crush() -> void:
 		if dead:
 			return
 
-	await get_tree().create_timer(0.22).timeout
+	await get_tree().create_timer(0.18).timeout
 	if not dead:
+		if anim.has_animation("attack"):
+			_run_move("attack", 0.60, 1.35, [], 1.25)
 		await _drop_crushing_boulder(target_pos)
 
 
@@ -1168,6 +1489,7 @@ func take_damage(amount: float, from_dir := Vector3.ZERO) -> void:
 	else:
 		_stop_glide()
 	health = maxf(0.0, health - amount)
+	print("PLAYER hit ", snappedf(amount, 0.1), " | hp ", snappedf(health, 0.1))
 	add_shake(0.08 if guarding else 0.2)
 	health_bar.value = health
 	health_changed.emit(health)
@@ -1255,6 +1577,7 @@ func _land_thud() -> void:
 func _die() -> void:
 	if dead:
 		return
+	print("PLAYER DIED | health=", snappedf(health, 0.1), " y=", snappedf(global_position.y, 0.1))
 	dead = true
 	down = false
 	guarding = false
@@ -1297,8 +1620,10 @@ func _play(anim_name: String, blend := 0.12, start := 0.0, speed_scale := 1.0) -
 	if anim_name == "" or not anim.has_animation(anim_name):
 		return
 	if anim_name == current_anim and anim.is_playing():
+		anim.speed_scale = 1.0
 		return
 	current_anim = anim_name
+	anim.speed_scale = 1.0
 	anim.play(anim_name, blend, speed_scale)
 	if start > 0.0:
 		anim.seek(start, true)
@@ -1308,10 +1633,17 @@ func _update_animation() -> void:
 	if dead or down or busy or landing_busy or flip_busy or frozen > 0.0:
 		return
 	if gliding or _lifted():
-		_play("idle", 0.12)
+		var stance := _clip(["block", "idle"])
+		_play(stance, 0.14, 0.0, 0.65)
 		return
 
 	if not is_on_floor():
+		if not jumping and velocity.y < -1.2:
+			var fall_c := _clip(["fall", "Fall", "jump", "Jump"])
+			if fall_c != "" and fall_c != current_anim:
+				anim.speed_scale = 1.0
+				current_anim = fall_c
+				anim.play(fall_c, 0.15, 0.5)
 		return
 
 	jumping = false
@@ -1321,9 +1653,11 @@ func _update_animation() -> void:
 		var run_spd := clampf(horizontal / maxf(speed, 0.1), 0.85, 1.45)
 		if run_clip != "" and (run_clip != current_anim or not anim.is_playing()):
 			current_anim = run_clip
+			anim.speed_scale = 1.0
 			anim.play(run_clip, 0.1, run_spd)
 		elif run_clip == current_anim:
-			anim.speed_scale = run_spd
+			anim.speed_scale = 1.0
+			anim.play(run_clip, -1.0, run_spd)
 	else:
 		_play("idle", 0.12, 0.0, 1.0)
 
@@ -1332,10 +1666,12 @@ func _start_flip() -> void:
 	if not anim.has_animation("flip"):
 		return
 	move_id += 1
+	in_move = false
 	flipping = true
 	jumping = false
 	busy = true
 	current_anim = "flip"
+	anim.speed_scale = 1.0
 	anim.stop()
 	anim.play("flip", 0.0, _clip_speed("flip", 0.0) * flip_speed_mult)
 
@@ -1343,14 +1679,30 @@ func _start_flip() -> void:
 func _check_landing() -> void:
 	var on := is_on_floor() and velocity.y <= 0.0
 	if on and not was_floor:
+		var drop := floor_y - global_position.y
 		if flipping:
 			flipping = false
 			busy = false
 		jumping = false
-		if current_anim in ["jump", "Jump"]:
+		if current_anim in ["jump", "Jump", "fall", "Fall"]:
 			current_anim = ""
+		var land_clip := _clip(["landing", "land"])
+		if land_clip != "" and (drop >= land_min_drop or landed_from_lift) and not dead and not down and not busy and not guarding:
+			landing_busy = true
+			anim.speed_scale = 1.0
+			current_anim = land_clip
+			anim.play(land_clip, 0.06, 1.5)
+			Fx.ring(get_parent(), global_position + Vector3(0, 0.08, 0), Color(Fx.COLORS[element], 0.45), 1.6, 0.25)
+			var my := move_id
+			get_tree().create_timer(0.24).timeout.connect(func():
+				if landing_busy and move_id == my:
+					landing_busy = false
+					if current_anim == land_clip:
+						current_anim = ""
+			)
 		landed_from_lift = false
 	was_floor = on
+
 
 func _setup_camera_rig() -> void:
 	cam_yaw = deg_to_rad(cam_yaw_deg)
@@ -1363,6 +1715,7 @@ func _setup_camera_rig() -> void:
 	spring.add_excluded_object(get_rid())
 	spring.spring_length = maxf(cam_min_dist, 6.5)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
 
 func _on_anim_finished(anim_name: StringName) -> void:
 	if dead:
@@ -1379,10 +1732,13 @@ func _on_anim_finished(anim_name: StringName) -> void:
 		dodge_t = 0.0
 		busy = false
 		current_anim = ""
+	elif n in ["landing", "land"]:
+		landing_busy = false
+		current_anim = ""
 	elif n in ["jump", "Jump"]:
 		if is_on_floor():
 			jumping = false
 			current_anim = ""
-	elif busy and not in_combo:
+	elif busy and not in_combo and not in_move:
 		busy = false
 		current_anim = ""

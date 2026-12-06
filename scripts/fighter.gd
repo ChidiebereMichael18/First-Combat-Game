@@ -46,10 +46,14 @@ const CAST_END := 2.1
 @onready var model: Node3D = $Model
 @onready var anim: AnimationPlayer = $Anim
 @onready var hand: Node3D = get_node_or_null("%HandMarker")
+@onready var hand_l: Node3D = get_node_or_null("%HandMarkerL")
 @onready var foot: Node3D = get_node_or_null("%FootMarker")
+var _hp_bar_root: Node3D = null
+var _hp_bar_fill: MeshInstance3D = null
+var _hp_bar_mat: StandardMaterial3D = null
 
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
-var player: Node3D= null          # his current target: the nearest living fighter on the other team
+var player: Node3D = null          # his current target: the nearest living fighter on the other team
 var health := 100.0
 var dead := false
 var down := false          # knocked down
@@ -82,6 +86,7 @@ var dash_vec := Vector3.ZERO
 var knock := Vector3.ZERO  # push from hits, fades out by itself
 var fire_toggle := false
 var spawn_pos := Vector3.ZERO
+var kill_set := false
 var kill_y := -1000.0      # below this height he is dead
 var hand_fx: Array = []
 var ground_y := 0.0        # height of the ground he last stood on
@@ -92,19 +97,98 @@ func _ready() -> void:
 	collision_layer = 1
 	collision_mask = 1 | 2
 	add_to_group("fighters")
-	add_to_group("enemies")
+	if team != 0:
+		add_to_group("enemies")
 	add_to_group("team_" + str(team))
 	set_meta("team", team)
 	_check_assets()
+	_ensure_bone_markers()
 	Fx.setup(element_scenes, defense_scenes)
 	health = max_health
 	spawn_pos = global_position
 	ground_y = global_position.y
 	kill_y = global_position.y - fall_depth
-	for c in ["block", "idle", "run", "walk", "fall"]:
+	for c in ["block", "idle", "run", "walk"]:
 		if anim.has_animation(c):
 			anim.get_animation(c).loop_mode = Animation.LOOP_LINEAR
+	for c in ["jump", "Jump", "fall", "Fall", "rise", "Rise", "death", "Death", "die", "dodge", "flip", "landing", "attack", "kick", "uppercut", "cast2", "earthBlock", "waterBend", "hit"]:
+		if anim.has_animation(c):
+			anim.get_animation(c).loop_mode = Animation.LOOP_NONE
+	_build_hp_bar()
 	print("FIGHTER ready | team=", team, " element=", element, " scenes=", element_scenes.size(), " hit clip=", _clip(["hit", "hit_reaction"]), " death clip=", _clip(["death", "die"]))
+
+
+func _ensure_bone_markers() -> void:
+	var skel: Skeleton3D = model.find_child("Skeleton3D", true, false) as Skeleton3D
+	if skel == null:
+		return
+	if hand == null:
+		hand = _attach_bone_marker(skel, ["mixamorig_RightHand", "RightHand"], "HandMarker")
+	if hand_l == null:
+		hand_l = _attach_bone_marker(skel, ["mixamorig_LeftHand", "LeftHand"], "HandMarkerL")
+	if foot == null:
+		foot = _attach_bone_marker(skel, ["mixamorig_RightFoot", "RightFoot"], "FootMarker")
+
+
+func _attach_bone_marker(skel: Skeleton3D, bone_names: Array, marker_name: String) -> Marker3D:
+	for bn in bone_names:
+		var idx := skel.find_bone(bn)
+		if idx >= 0:
+			var ba := BoneAttachment3D.new()
+			ba.bone_name = bn
+			ba.bone_idx = idx
+			var mk := Marker3D.new()
+			mk.name = marker_name
+			ba.add_child(mk)
+			skel.add_child(ba)
+			return mk
+	return null
+
+
+func _build_hp_bar() -> void:
+	_hp_bar_root = Node3D.new()
+	_hp_bar_root.position = Vector3(0.0, 2.35, 0.0)
+	add_child(_hp_bar_root)
+
+	var bg := MeshInstance3D.new()
+	var bg_q := QuadMesh.new()
+	bg_q.size = Vector2(1.26, 0.14)
+	bg.mesh = bg_q
+	var bg_mat := StandardMaterial3D.new()
+	bg_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	bg_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	bg_mat.no_depth_test = true
+	bg_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	bg_mat.albedo_color = Color(0.06, 0.07, 0.1, 0.8)
+	bg.material_override = bg_mat
+	bg.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_hp_bar_root.add_child(bg)
+
+	_hp_bar_fill = MeshInstance3D.new()
+	var fill_q := QuadMesh.new()
+	fill_q.size = Vector2(1.2, 0.09)
+	_hp_bar_fill.mesh = fill_q
+	_hp_bar_mat = StandardMaterial3D.new()
+	_hp_bar_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_hp_bar_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	_hp_bar_mat.no_depth_test = true
+	_hp_bar_mat.albedo_color = Color(0.3, 0.9, 0.45) if team == 0 else Color(0.95, 0.28, 0.24)
+	_hp_bar_fill.material_override = _hp_bar_mat
+	_hp_bar_fill.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_hp_bar_fill.position.z = 0.005
+	_hp_bar_root.add_child(_hp_bar_fill)
+	_update_hp_bar()
+
+
+func _update_hp_bar() -> void:
+	if _hp_bar_root == null or not is_instance_valid(_hp_bar_root):
+		return
+	_hp_bar_root.visible = not dead
+	var ratio := clampf(health / maxf(max_health, 1.0), 0.0, 1.0)
+	if is_instance_valid(_hp_bar_fill):
+		_hp_bar_fill.scale.x = maxf(ratio, 0.001)
+	if _hp_bar_mat != null:
+		_hp_bar_mat.albedo_color = Color(0.3, 0.9, 0.45) if int(get_meta("team", team)) == 0 else Color(0.95, 0.28, 0.24)
 
 
 # Fills any empty slot in the scene lists from your scene files
@@ -190,6 +274,9 @@ func _physics_process(delta: float) -> void:
 		velocity.y -= gravity * 1.6 * delta
 	else:
 		ground_y = global_position.y
+		if not kill_set:
+			kill_set = true
+			kill_y = global_position.y - fall_depth
 
 	# Fell out of the arena
 	if not dead and global_position.y < kill_y:
@@ -254,6 +341,13 @@ func _physics_process(delta: float) -> void:
 
 # Moves the body, adding the push from hits on top without disturbing normal movement
 func _slide_with_knock(delta: float) -> void:
+	# a push from a hit never carries you off the edge of the arena
+	if knock.length() > 0.5 and is_on_floor():
+		var ahead := global_position + Vector3(knock.x, 0.0, knock.z).normalized() * 1.8
+		var q := PhysicsRayQueryParameters3D.create(ahead + Vector3(0, 0.6, 0), ahead + Vector3(0, -2.5, 0), 1)
+		q.exclude = [get_rid()]
+		if get_world_3d().direct_space_state.intersect_ray(q).is_empty():
+			knock = Vector3.ZERO
 	var saved := velocity
 	velocity.x += knock.x
 	velocity.z += knock.z
@@ -416,26 +510,34 @@ func _aimed(from: Vector3) -> Vector3:
 
 
 # ---------- Move runner ----------
-func _run_move(clip: String, start: float, end: float, events: Array) -> bool:
+func _run_move(clip: String, start: float, end: float, events: Array, speed_mult := 1.0) -> bool:
 	if not anim.has_animation(clip):
 		push_warning("Animation not found: " + clip)
 		return false
+	var a := anim.get_animation(clip)
+	a.loop_mode = Animation.LOOP_NONE
+	var clip_len := maxf(a.length, 0.05)
+	var s_pos := clampf(start, 0.0, clip_len)
+	var e_pos := clampf(end, 0.0, clip_len)
 	move_id += 1
 	var my := move_id
-	var reverse := start > end
+	var reverse := s_pos > e_pos
 	busy = true
 	current_anim = clip
-	anim.play(clip, 0.08, -1.0 if reverse else 1.0, reverse)
-	anim.seek(start, true)
+	anim.speed_scale = 1.0
+	var spd := maxf(speed_mult, 0.2)
+	anim.play(clip, 0.06, -spd if reverse else spd, reverse)
+	anim.seek(s_pos, true)
 
 	for e in events:
-		await _wait_until(clip, e[0], my, reverse)
-		if move_id != my or dead or anim.current_animation != clip:
+		var ev_t := clampf(float(e[0]), 0.0, clip_len)
+		await _wait_until(clip, ev_t, my, reverse)
+		if move_id != my or dead or not is_inside_tree() or anim.current_animation != clip:
 			return false
 		e[1].call()
 
-	await _wait_until(clip, end, my, reverse)
-	if move_id != my or dead:
+	await _wait_until(clip, e_pos, my, reverse)
+	if move_id != my or dead or not is_inside_tree():
 		return false
 	busy = false
 	current_anim = ""
@@ -443,11 +545,14 @@ func _run_move(clip: String, start: float, end: float, events: Array) -> bool:
 
 
 func _wait_until(clip: String, t: float, id: int, reverse := false) -> void:
-	while id == move_id and not dead and anim.current_animation == clip:
+	while id == move_id and not dead and is_inside_tree() and anim.current_animation == clip:
 		var p := anim.current_animation_position
 		if (reverse and p <= t) or (not reverse and p >= t):
 			return
-		await get_tree().process_frame
+		var tree := get_tree()
+		if tree == null:
+			return
+		await tree.process_frame
 
 
 func _busy_for(t: float) -> void:
@@ -465,16 +570,17 @@ func _attack() -> void:
 	var d: Dictionary = DIFF[difficulty]
 	attacking = true
 	attack_cd = 99.0
+	var combo_list := Bend.combo_for(element)
 	var steps: int = d["combo_len"]
 	for i in steps:
 		if dead or down or frozen > 0.0 or not _target_ok():
 			break
-		var step: Dictionary = Bend.COMBO[i % Bend.COMBO.size()]
+		var step: Dictionary = combo_list[i % combo_list.size()]
 		var variant: int = i % Bend.VARIANTS[element].size()
 		var events := []
 		for r in step["releases"]:
 			events.append([r, _step_hit.bind(step, variant)])
-		var ok: bool = await _run_move(step["clip"], step["start"], step["end"], events)
+		var ok: bool = await _run_move(step["clip"], step["start"], step["end"], events, float(step.get("speed", 1.0)))
 		if not ok or not _target_ok() or _flat_dist() > 45.0:
 			break
 		await get_tree().create_timer(float(d["light_gap"])).timeout     # a pause between steps: no spamming
@@ -513,16 +619,17 @@ func _heavy_shot() -> void:
 	_shoot(_aimed(origin), origin, float(Bend.HEAVY["dmg"]), float(Bend.HEAVY["size"]), 0, Bend.HEAVY_STYLE[element])
 
 
-# ---------- Water cast: gather the water (waterBend), then a punch sends it out ----------
+# ---------- Water cast: gather the water (waterBend), then a snappy push sends it out ----------
 func _water_cast(action: Callable) -> void:
 	if not anim.has_animation("waterBend"):
 		await _run_move("cast2", CAST_START, CAST_END, [[VOLLEY_TIME, action]])
 		return
 	_water_hands(true)
-	var ok: bool = await _run_move("waterBend", Bend.WATERBEND["start"], Bend.WATERBEND["gather"], [])
+	var spd := float(Bend.WATERBEND.get("speed", 1.45))
+	var ok: bool = await _run_move("waterBend", Bend.WATERBEND["start"], Bend.WATERBEND["gather"], [], spd)
 	if ok and not dead and not down and frozen <= 0.0:
 		if anim.has_animation("attack"):
-			await _run_move("attack", 0.6, 1.45, [[1.05, action]])
+			await _run_move("attack", 0.6, 1.38, [[1.02, action]], 1.25)
 		else:
 			action.call()
 	_water_hands(false)
@@ -535,7 +642,7 @@ func _water_hands(on: bool) -> void:
 	hand_fx.clear()
 	if not on:
 		return
-	for h in [hand, get_node_or_null("%HandMarkerL")]:
+	for h in [hand, hand_l]:
 		if h != null:
 			hand_fx.append(Fx.hand_water(h))
 	hand_fx.append(Fx.water_float(model))
@@ -786,6 +893,7 @@ func take_damage(amount: float, from_dir := Vector3.ZERO) -> void:
 		amount *= 0.2
 		from_dir *= 0.3
 	health = maxf(0.0, health - amount)
+	_update_hp_bar()
 	print("FIGHTER hit ", snappedf(amount, 0.1), " | hp ", snappedf(health, 0.1), " / ", max_health)
 	_popup(amount, he)
 	var flat := Vector3(from_dir.x, 0.0, from_dir.z)
@@ -812,7 +920,7 @@ func take_damage(amount: float, from_dir := Vector3.ZERO) -> void:
 		_busy_for(0.45)
 
 
-# Heavy hits: launched backward, land flat, lie there a moment, get back up. Can't happen again for 4 seconds.
+# Heavy hits: launched backward, play fall -> lie -> rise clips. Can't happen again for 4 seconds.
 func knock_down(dir := Vector3.ZERO) -> void:
 	if dead or down or down_immune > 0.0 or inv > 0.0 or frozen > 0.0:
 		return
@@ -823,20 +931,47 @@ func knock_down(dir := Vector3.ZERO) -> void:
 	armor = false
 	busy = true
 	move_id += 1
+	var my := move_id
 	_water_hands(false)
 	var d := Vector3(dir.x, 0.0, dir.z)
 	d = d.normalized() if d.length() > 0.01 else -Vector3(sin(model.rotation.y), 0.0, cos(model.rotation.y))
 	knock += d * 14.0
 	velocity.y = 8.0
-	var hc := _clip(["hit", "hit_reaction"])
-	if hc != "":
-		anim.play(hc, 0.05, 0.7)
-	var tw := create_tween()
-	tw.tween_property(model, "rotation:x", -1.45, 0.3)       # falls onto his back
-	tw.tween_callback(_land_thud)
-	tw.tween_interval(1.0)
-	tw.tween_property(model, "rotation:x", 0.0, 0.4)         # gets up
-	await tw.finished
+
+	var fall_clip := _clip(["fall", "Fall"])
+	var rise_clip := _clip(["rise", "Rise"])
+	if fall_clip != "" and rise_clip != "":
+		anim.speed_scale = 1.0
+		anim.get_animation(fall_clip).loop_mode = Animation.LOOP_NONE
+		current_anim = fall_clip
+		anim.stop()
+		anim.play(fall_clip, 0.0, 1.0)
+		await anim.animation_finished
+		if move_id != my or dead:
+			return
+		_land_thud()
+		await get_tree().create_timer(0.75).timeout
+		if move_id != my or dead:
+			return
+		anim.get_animation(rise_clip).loop_mode = Animation.LOOP_NONE
+		current_anim = rise_clip
+		anim.stop()
+		anim.play(rise_clip, 0.0, 1.0)
+		await anim.animation_finished
+		if move_id != my or dead:
+			return
+		anim.stop()
+	else:
+		var hc := _clip(["hit", "hit_reaction"])
+		if hc != "":
+			anim.play(hc, 0.05, 0.7)
+		var tw := create_tween()
+		tw.tween_property(model, "rotation:x", -1.45, 0.3)
+		tw.tween_callback(_land_thud)
+		tw.tween_interval(1.0)
+		tw.tween_property(model, "rotation:x", 0.0, 0.4)
+		await tw.finished
+
 	down = false
 	down_immune = 4.0
 	if not dead:
@@ -853,6 +988,7 @@ func _die() -> void:
 		return
 	print("FIGHTER DIED")
 	dead = true
+	_update_hp_bar()
 	guarding = false
 	attacking = false
 	armor = false
@@ -894,6 +1030,7 @@ func _respawn() -> void:
 	attack_cd = 2.0
 	special_cd = 3.0
 	heavy_cd = 5.0
+	_update_hp_bar()
 
 
 # ---------- Animation ----------

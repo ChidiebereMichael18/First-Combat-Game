@@ -1,0 +1,11 @@
+# Godot cache & generated build artifacts
+.godot/
+.mono/
+*.translation
+*.tmp
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.swp
+*~

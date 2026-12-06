@@ -10,22 +10,68 @@ const RANGE := 45.0   # every shot travels about this far, whatever the element
 
 # Timing of your extra clips (seconds). Tune with the clip lengths printed in the Output panel.
 const EARTHBLOCK := {"start": 0.0, "peak": 0.55, "end": 1.5}
-# waterBend: the hand movement runs from "start" to "gather", then a punch sends the water out
-const WATERBEND := {"start": 0.6, "gather": 2.4}
+# waterBend: fluid hand sweep runs from "start" to "gather", then a snappy push sends the water out
+const WATERBEND := {"start": 0.45, "gather": 1.95, "speed": 1.45}
 
 # LIGHT attacks (J or left click): small shots.
-#  pat  = shape: single, double, fan3, fan4, ring
-#  fire = how FIRE does this step differently (the kicks throw a spinning fire wheel)
+#  pat   = shape: single, double, fan3, fan4, ring
+#  speed = playback speed multiplier for that element's bending rhythm
+#  fire  = how FIRE does this step differently (the kicks throw a spinning fire wheel)
 const COMBO := [
-	{"clip": "attack",   "start": 0.60, "end": 1.45, "releases": [1.05],       "from": "hand", "dmg": 1.0, "size": 1.0, "pat": "single"},
-	{"clip": "kick",     "start": 0.40, "end": 1.25, "releases": [0.80],       "from": "foot", "dmg": 1.2, "size": 1.1, "pat": "double",
+	{"clip": "attack",   "start": 0.60, "end": 1.45, "releases": [1.05],       "from": "hand", "dmg": 1.0, "size": 1.0, "pat": "single", "speed": 1.05},
+	{"clip": "kick",     "start": 0.40, "end": 1.25, "releases": [0.80],       "from": "foot", "dmg": 1.2, "size": 1.1, "pat": "double", "speed": 1.05,
 		"fire": {"kind": "spin", "pat": "single", "scale": 1.5, "speed": 22.0, "damage": 9.0, "knockback": 3.0}},
-	{"clip": "uppercut", "start": 0.0,  "end": 0.5,  "releases": [0.30],       "from": "hand", "dmg": 1.1, "size": 1.0, "pat": "single"},
-	{"clip": "attack",   "start": 0.60, "end": 2.25, "releases": [1.05, 1.80], "from": "hand", "dmg": 1.0, "size": 1.0, "pat": "single"},
-	{"clip": "kick",     "start": 1.20, "end": 0.20, "releases": [0.80],       "from": "foot", "dmg": 1.3, "size": 1.1, "pat": "ring",
+	{"clip": "uppercut", "start": 0.0,  "end": 0.5,  "releases": [0.30],       "from": "hand", "dmg": 1.1, "size": 1.0, "pat": "single", "speed": 1.05},
+	{"clip": "attack",   "start": 0.60, "end": 2.25, "releases": [1.05, 1.80], "from": "hand", "dmg": 1.0, "size": 1.0, "pat": "single", "speed": 1.05},
+	{"clip": "kick",     "start": 1.20, "end": 0.20, "releases": [0.80],       "from": "foot", "dmg": 1.3, "size": 1.1, "pat": "ring",   "speed": 1.05,
 		"fire": {"kind": "spin", "pat": "single", "scale": 1.9, "speed": 20.0, "damage": 10.0, "knockback": 3.5}},
-	{"clip": "uppercut", "start": 0.5,  "end": 1.0,  "releases": [0.80],       "from": "hand", "dmg": 1.2, "size": 1.1, "pat": "fan3"},
+	{"clip": "uppercut", "start": 0.5,  "end": 1.0,  "releases": [0.80],       "from": "hand", "dmg": 1.2, "size": 1.1, "pat": "fan3",   "speed": 1.05},
 ]
+
+# Element-specific light combos so each bending style feels distinct
+const ELEMENT_COMBOS := [
+	# AIR: fast, agile, sweeping gusts
+	[
+		{"clip": "attack",   "start": 0.60, "end": 1.40, "releases": [1.02],       "from": "hand", "dmg": 1.0, "size": 1.0, "pat": "single", "speed": 1.25},
+		{"clip": "kick",     "start": 0.40, "end": 1.20, "releases": [0.78],       "from": "foot", "dmg": 1.15,"size": 1.1, "pat": "double", "speed": 1.22},
+		{"clip": "uppercut", "start": 0.0,  "end": 0.52, "releases": [0.30],       "from": "hand", "dmg": 1.1, "size": 1.05,"pat": "fan3",   "speed": 1.20},
+		{"clip": "attack",   "start": 0.60, "end": 2.20, "releases": [1.05, 1.80], "from": "hand", "dmg": 1.0, "size": 1.0, "pat": "single", "speed": 1.28},
+		{"clip": "kick",     "start": 1.20, "end": 0.20, "releases": [0.78],       "from": "foot", "dmg": 1.3, "size": 1.15,"pat": "ring",   "speed": 1.20},
+	],
+	# WATER: fluid Tai-Chi circular arcs, flowing water whips & ice fans
+	[
+		{"clip": "waterBend", "start": 0.45, "end": 1.35, "releases": [1.05],       "from": "hand", "dmg": 1.0,  "size": 1.0, "pat": "single", "speed": 1.45},
+		{"clip": "attack",    "start": 0.60, "end": 1.40, "releases": [1.02],       "from": "hand", "dmg": 1.1,  "size": 1.05,"pat": "double", "speed": 1.15},
+		{"clip": "waterBend", "start": 1.85, "end": 0.90, "releases": [1.30],       "from": "hand", "dmg": 1.15, "size": 1.1, "pat": "fan3",   "speed": 1.40},
+		{"clip": "cast2",     "start": 0.55, "end": 1.50, "releases": [1.00, 1.32], "from": "hand", "dmg": 1.0,  "size": 1.05,"pat": "single", "speed": 1.35},
+		{"clip": "uppercut",  "start": 0.0,  "end": 0.58, "releases": [0.32],       "from": "hand", "dmg": 1.25, "size": 1.12,"pat": "ring",   "speed": 1.10},
+	],
+	# EARTH: grounded stomps, heavy punches & rising boulders
+	[
+		{"clip": "attack",     "start": 0.60, "end": 1.45, "releases": [1.05], "from": "hand", "dmg": 1.1, "size": 1.05,"pat": "single", "speed": 0.95},
+		{"clip": "earthBlock", "start": 0.0,  "end": 1.05, "releases": [0.55], "from": "hand", "dmg": 1.2, "size": 1.15,"pat": "double", "speed": 1.10},
+		{"clip": "uppercut",   "start": 0.0,  "end": 0.55, "releases": [0.32], "from": "hand", "dmg": 1.2, "size": 1.1, "pat": "single", "speed": 0.96},
+		{"clip": "kick",       "start": 0.40, "end": 1.25, "releases": [0.80], "from": "foot", "dmg": 1.25,"size": 1.1, "pat": "fan3",   "speed": 0.98},
+		{"clip": "earthBlock", "start": 0.0,  "end": 1.20, "releases": [0.55], "from": "hand", "dmg": 1.35,"size": 1.2, "pat": "ring",   "speed": 1.05},
+	],
+	# FIRE: aggressive strikes & spinning flame kicks
+	[
+		{"clip": "attack",   "start": 0.60, "end": 1.45, "releases": [1.05],       "from": "hand", "dmg": 1.0, "size": 1.0, "pat": "single", "speed": 1.15},
+		{"clip": "kick",     "start": 0.40, "end": 1.25, "releases": [0.80],       "from": "foot", "dmg": 1.2, "size": 1.1, "pat": "double", "speed": 1.15,
+			"fire": {"kind": "spin", "pat": "single", "scale": 1.5, "speed": 22.0, "damage": 9.0, "knockback": 3.0}},
+		{"clip": "uppercut", "start": 0.0,  "end": 0.55, "releases": [0.30],       "from": "hand", "dmg": 1.15,"size": 1.05,"pat": "fan3",   "speed": 1.12},
+		{"clip": "attack",   "start": 0.60, "end": 2.25, "releases": [1.05, 1.80], "from": "hand", "dmg": 1.0, "size": 1.0, "pat": "single", "speed": 1.18},
+		{"clip": "kick",     "start": 1.20, "end": 0.20, "releases": [0.80],       "from": "foot", "dmg": 1.3, "size": 1.15,"pat": "ring",   "speed": 1.15,
+			"fire": {"kind": "spin", "pat": "single", "scale": 1.9, "speed": 20.0, "damage": 10.0, "knockback": 3.5}},
+		{"clip": "uppercut", "start": 0.5,  "end": 1.0,  "releases": [0.80],       "from": "hand", "dmg": 1.25,"size": 1.1, "pat": "fan4",   "speed": 1.15},
+	],
+]
+
+
+static func combo_for(element: int) -> Array:
+	if element >= 0 and element < ELEMENT_COMBOS.size():
+		return ELEMENT_COMBOS[element]
+	return COMBO
 
 # HEAVY attack (H or right click): the power-punch clip, then one big shot of your element
 const HEAVY := {"clip": "attack", "start": 2.50, "end": 3.00, "release": 2.75, "dmg": 1.0, "size": 1.0}
@@ -137,8 +183,15 @@ static func spawn(shooter: Node3D, scene: PackedScene, element: int, aim: Vector
 
 	shooter.get_parent().add_child(p)
 	p.global_position = start
-	p.look_at(p.global_position + aim, Vector3.UP)
-	p.scale = Vector3.ONE * size * float(s.get("scale", 1.0))
+	if aim.length() > 0.01:
+		p.look_at(p.global_position + aim, Vector3.UP)
+	var mult := size * float(s.get("scale", 1.0))
+	if element == EARTH:
+		p.scale *= mult   # preserve the organic rock shape variation from _ready()
+	else:
+		p.scale = Vector3.ONE * mult
+	if shooter.has_node("/root/Audio"):
+		shooter.get_node("/root/Audio").call("shot", element, start)
 	return p
 
 

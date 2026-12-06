@@ -12,6 +12,7 @@ var screens := {}
 var el_buttons: Array = []
 var diff_buttons: Array = []
 var quality_buttons: Array = []
+var touch_buttons: Array = []
 var arena_box: VBoxContainer
 
 
@@ -28,6 +29,7 @@ func _ready() -> void:
 	add_child(glow)
 
 	_build_title()
+	_build_story()
 	_build_mode()
 	_build_arena()
 	_build_character()
@@ -35,38 +37,60 @@ func _ready() -> void:
 	_show(GameState.menu_start)
 	GameState.menu_start = "title"
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if has_node("/root/Audio"):
+		get_node("/root/Audio").call("music", "menu_theme")
 
 
-func _screen(name: String, title: String) -> VBoxContainer:
+func _screen(screen_id: String, title: String) -> VBoxContainer:
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 14)
 	center.add_child(box)
-	box.add_child(UiKit.label(title, 52 if name == "title" else 40, Color(1.0, 0.8, 0.3)))
-	screens[name] = center
+	box.add_child(UiKit.label(title, 52 if screen_id == "title" else 40, Color(1.0, 0.8, 0.3)))
+	screens[screen_id] = center
 	return box
 
 
-func _show(name: String) -> void:
+func _show(screen_id: String) -> void:
 	for k in screens.keys():
-		screens[k].visible = (k == name)
-	if name == "arena":
+		screens[k].visible = (k == screen_id)
+	if screen_id == "arena":
 		_refresh_arenas()
-	if name == "character":
+	if screen_id == "character":
 		_refresh_selection()
 
 
 # ---------- Title ----------
 func _build_title() -> void:
 	var box := _screen("title", "ELEMENTAL SHOWDOWN")
-	box.add_child(UiKit.label("Air  -  Water  -  Earth  -  Fire", 22, Color(0.8, 0.85, 1.0)))
+	box.add_child(UiKit.label("Air Nomads  ·  Water Tribe  ·  Earth Kingdom  ·  Fire Nation", 20, Color(0.95, 0.84, 0.62)))
 	box.add_child(Control.new())
-	box.add_child(UiKit.button("PLAY", func(): _show("mode"), Color(0.8, 0.3, 0.1), Vector2(340, 74), 32))
-	box.add_child(UiKit.button("Settings", func(): _show("settings")))
+	box.add_child(UiKit.button("STORY MODE", func(): _show("story"), Color(0.76, 0.18, 0.12), Vector2(360, 74), 30))
+	box.add_child(UiKit.button("VERSUS ARENA", func(): _show("mode"), Color(0.18, 0.32, 0.56), Vector2(360, 68), 28))
+	box.add_child(UiKit.button("Settings", func(): _show("settings"), Color(0.20, 0.16, 0.22), Vector2(360, 56), 24))
 	if not OS.has_feature("web"):
-		box.add_child(UiKit.button("Quit", func(): get_tree().quit(), Color(0.3, 0.12, 0.14)))
+		box.add_child(UiKit.button("Quit", func(): get_tree().quit(), Color(0.3, 0.12, 0.14), Vector2(360, 56), 24))
+
+
+# ---------- Story Mode ----------
+func _build_story() -> void:
+	var box := _screen("story", "STORY MODE")
+	box.add_child(UiKit.label("Travel across the Four Nations, fight guards, and defeat each Boss", 19, Color(0.85, 0.90, 0.98)))
+	box.add_child(UiKit.button("Chapter 1: Republic City\nHarbor Plaza & Commander Tarlokk", _start_story.bind(0), Color(0.18, 0.40, 0.72), Vector2(460, 82), 22))
+	box.add_child(UiKit.button("Chapter 2: Ba Sing Se\nEarth Kingdom Wall & General Fong", _start_story.bind(1), Color(0.22, 0.50, 0.28), Vector2(460, 82), 22))
+	box.add_child(UiKit.button("Chapter 3: Fire Nation Capital\nRoyal Agni Kai & Fire Lord Ozai", _start_story.bind(2), Color(0.72, 0.18, 0.14), Vector2(460, 82), 22))
+	box.add_child(UiKit.button("Back", func(): _show("title"), Color(0.25, 0.25, 0.3), Vector2(340, 56), 22))
+
+
+func _start_story(chapter: int) -> void:
+	GameState.story_chapter = chapter
+	GameState.save_settings()
+	MatchManager.match_active = false
+	MatchManager.in_arena = false
+	get_tree().paused = false
+	get_tree().change_scene_to_file(GameState.STORY_PATH)
 
 
 # ---------- Mode ----------
@@ -177,6 +201,16 @@ func _build_settings() -> void:
 		qrow.add_child(b)
 		quality_buttons.append(b)
 	_refresh_quality()
+	box.add_child(UiKit.label("Touch controls", 24))
+	var trow := HBoxContainer.new()
+	trow.add_theme_constant_override("separation", 12)
+	trow.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_child(trow)
+	for i in 3:
+		var tb := UiKit.button(["Auto", "On", "Off"][i], _pick_touch.bind(i), Color(0.17, 0.21, 0.31), Vector2(110, 52), 22)
+		trow.add_child(tb)
+		touch_buttons.append(tb)
+	_refresh_touch()
 	box.add_child(UiKit.button("Back", _settings_back, Color(0.25, 0.25, 0.3), Vector2(340, 56), 22))
 
 
@@ -189,6 +223,16 @@ func _pick_quality(i: int) -> void:
 func _refresh_quality() -> void:
 	for i in quality_buttons.size():
 		quality_buttons[i].modulate = Color(1, 1, 1) if i == GameState.quality else Color(0.55, 0.55, 0.6)
+
+
+func _pick_touch(i: int) -> void:
+	GameState.touch_mode = i
+	_refresh_touch()
+
+
+func _refresh_touch() -> void:
+	for i in touch_buttons.size():
+		touch_buttons[i].modulate = Color(1, 1, 1) if i == GameState.touch_mode else Color(0.55, 0.55, 0.6)
 
 
 func _settings_back() -> void:

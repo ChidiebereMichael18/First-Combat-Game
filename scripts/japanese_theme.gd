@@ -1,0 +1,407 @@
+class_name JapaneseTheme
+extends RefCounted
+
+# Four Nations / Avatar-inspired elemental palettes (Air, Water, Earth, Fire)
+const NATION_PRIMARY := [
+	Color(0.96, 0.72, 0.28),  # Air Nomads: saffron gold
+	Color(0.16, 0.48, 0.88),  # Water Tribe: deep ocean blue
+	Color(0.26, 0.62, 0.34),  # Earth Kingdom: jade green
+	Color(0.86, 0.20, 0.14),  # Fire Nation: crimson lacquer
+]
+
+const NATION_ACCENT := [
+	Color(0.82, 0.94, 1.0),   # Air: wind white-cyan
+	Color(0.62, 0.90, 1.0),   # Water: ice cyan
+	Color(0.82, 0.68, 0.36),  # Earth: sandstone gold
+	Color(1.0, 0.66, 0.18),   # Fire: flame gold
+]
+
+
+# ---------- Arena Atmosphere & Japanese Architecture ----------
+static func style_arena(scene: Node, center: Vector3, arena_index: int) -> void:
+	if scene == null or not scene.is_inside_tree():
+		return
+	if scene.get_node_or_null("JapaneseThemeRoot") != null:
+		return
+
+	var root := Node3D.new()
+	root.name = "JapaneseThemeRoot"
+	scene.add_child(root)
+
+	_apply_sky_and_lighting(scene, arena_index)
+	_spawn_sakura_petals(root, center)
+	_spawn_architecture(root, scene, center)
+
+
+static func _apply_sky_and_lighting(scene: Node, arena_index: int) -> void:
+	var env_node: WorldEnvironment = scene.find_child("WorldEnvironment", true, false) as WorldEnvironment
+	if env_node == null:
+		env_node = WorldEnvironment.new()
+		env_node.name = "WorldEnvironment"
+		scene.add_child(env_node)
+
+	var env := Environment.new()
+	env.background_mode = Environment.BG_SKY
+	var sky := Sky.new()
+	var mat := ProceduralSkyMaterial.new()
+
+	# Crisp Avatar-style blue skies (bright daylight, clear coastal blue, soft dusk blue)
+	var sun_col := Color(1.0, 0.97, 0.90)
+	var sun_energy := 1.2
+	match arena_index % 3:
+		0:
+			mat.sky_top_color = Color(0.16, 0.44, 0.84)
+			mat.sky_horizon_color = Color(0.64, 0.83, 0.98)
+			mat.ground_bottom_color = Color(0.18, 0.22, 0.28)
+			mat.ground_horizon_color = Color(0.55, 0.72, 0.86)
+			env.ambient_light_color = Color(0.78, 0.88, 1.0)
+			env.ambient_light_energy = 0.5
+			env.fog_light_color = Color(0.68, 0.84, 0.97)
+		1:
+			mat.sky_top_color = Color(0.12, 0.36, 0.76)
+			mat.sky_horizon_color = Color(0.56, 0.78, 0.96)
+			mat.ground_bottom_color = Color(0.12, 0.18, 0.26)
+			mat.ground_horizon_color = Color(0.46, 0.68, 0.86)
+			env.ambient_light_color = Color(0.72, 0.86, 1.0)
+			env.ambient_light_energy = 0.52
+			env.fog_light_color = Color(0.60, 0.78, 0.95)
+		_:
+			mat.sky_top_color = Color(0.20, 0.46, 0.86)
+			mat.sky_horizon_color = Color(0.72, 0.86, 0.98)
+			mat.ground_bottom_color = Color(0.20, 0.24, 0.26)
+			mat.ground_horizon_color = Color(0.58, 0.74, 0.88)
+			env.ambient_light_color = Color(0.84, 0.90, 0.98)
+			env.ambient_light_energy = 0.5
+			env.fog_light_color = Color(0.70, 0.84, 0.96)
+
+	mat.sky_curve = 0.18
+	sky.sky_material = mat
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.glow_enabled = true
+	env.glow_intensity = 0.35
+	env.glow_bloom = 0.08
+	env.fog_enabled = true
+	env.fog_density = 0.0025
+	env.fog_sky_affect = 0.25
+	env_node.environment = env
+
+	var sun: DirectionalLight3D = scene.find_child("DirectionalLight3D", true, false) as DirectionalLight3D
+	if sun != null:
+		sun.light_color = sun_col
+		sun.light_energy = sun_energy
+
+
+static func _spawn_sakura_petals(root: Node3D, center: Vector3) -> void:
+	var p := CPUParticles3D.new()
+	p.name = "SakuraPetals"
+	p.amount = 65
+	p.lifetime = 8.0
+	p.preprocess = 4.0
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	p.emission_box_extents = Vector3(22.0, 4.0, 22.0)
+	p.direction = Vector3(0.7, -0.35, 0.35)
+	p.spread = 28.0
+	p.gravity = Vector3(0.4, -0.55, 0.15)
+	p.initial_velocity_min = 1.0
+	p.initial_velocity_max = 2.4
+	p.angular_velocity_min = -120.0
+	p.angular_velocity_max = 120.0
+	p.scale_amount_min = 0.7
+	p.scale_amount_max = 1.35
+
+	var q := QuadMesh.new()
+	q.size = Vector2(0.16, 0.11)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.vertex_color_use_as_albedo = true
+	mat.albedo_color = Color(1.0, 0.76, 0.86, 0.9)
+	q.material = mat
+	p.mesh = q
+
+	var grad := Gradient.new()
+	grad.offsets = PackedFloat32Array([0.0, 0.15, 0.85, 1.0])
+	grad.colors = PackedColorArray([
+		Color(1.0, 0.82, 0.90, 0.0),
+		Color(1.0, 0.78, 0.88, 0.92),
+		Color(1.0, 0.86, 0.92, 0.85),
+		Color(1.0, 0.90, 0.95, 0.0),
+	])
+	p.color_ramp = grad
+	root.add_child(p)
+	p.global_position = center + Vector3(0.0, 7.5, 0.0)
+
+
+static func _spawn_architecture(_root: Node3D, _scene: Node, _center: Vector3) -> void:
+	# Keep standard Versus arenas clean and unobstructed (Story Mode has its own full 3D worlds!)
+	pass
+
+
+static func _find_floor_y(scene: Node, p: Vector3, fallback_y: float) -> float:
+	var n3 := scene as Node3D
+	if n3 == null or n3.get_world_3d() == null:
+		return fallback_y
+	var q := PhysicsRayQueryParameters3D.create(Vector3(p.x, fallback_y + 8.0, p.z), Vector3(p.x, fallback_y - 12.0, p.z), 1)
+	var hit := n3.get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty():
+		return fallback_y
+	return float(hit["position"].y)
+
+
+static func _make_torii_gate() -> Node3D:
+	var g := Node3D.new()
+	var red := StandardMaterial3D.new()
+	red.albedo_color = Color(0.76, 0.14, 0.11)
+	red.roughness = 0.45
+
+	var dark := StandardMaterial3D.new()
+	dark.albedo_color = Color(0.11, 0.10, 0.11)
+	dark.roughness = 0.55
+
+	var stone := StandardMaterial3D.new()
+	stone.albedo_color = Color(0.32, 0.31, 0.30)
+	stone.roughness = 0.9
+
+	# Two main pillars + stone bases
+	for sx in [-2.6, 2.6]:
+		var base := MeshInstance3D.new()
+		var bm := CylinderMesh.new()
+		bm.top_radius = 0.42
+		bm.bottom_radius = 0.52
+		bm.height = 0.8
+		base.mesh = bm
+		base.material_override = stone
+		base.position = Vector3(sx, 0.4, 0.0)
+		g.add_child(base)
+
+		var col := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.28
+		cm.bottom_radius = 0.34
+		cm.height = 6.2
+		col.mesh = cm
+		col.material_override = red
+		col.position = Vector3(sx, 3.5, 0.0)
+		g.add_child(col)
+
+	# Lower tie beam (nuki)
+	var nuki := MeshInstance3D.new()
+	var nm := BoxMesh.new()
+	nm.size = Vector3(6.8, 0.38, 0.36)
+	nuki.mesh = nm
+	nuki.material_override = red
+	nuki.position = Vector3(0.0, 5.2, 0.0)
+	g.add_child(nuki)
+
+	# Upper lintel (kasagi) + dark lacquer cap
+	var kasagi := MeshInstance3D.new()
+	var km := BoxMesh.new()
+	km.size = Vector3(8.2, 0.46, 0.55)
+	kasagi.mesh = km
+	kasagi.material_override = red
+	kasagi.position = Vector3(0.0, 6.45, 0.0)
+	g.add_child(kasagi)
+
+	var cap := MeshInstance3D.new()
+	var capm := BoxMesh.new()
+	capm.size = Vector3(8.6, 0.24, 0.72)
+	cap.mesh = capm
+	cap.material_override = dark
+	cap.position = Vector3(0.0, 6.78, 0.0)
+	g.add_child(cap)
+
+	# Center plaque (gakuzuka)
+	var plaque := MeshInstance3D.new()
+	var pm := BoxMesh.new()
+	pm.size = Vector3(0.55, 1.0, 0.42)
+	plaque.mesh = pm
+	plaque.material_override = dark
+	plaque.position = Vector3(0.0, 5.82, 0.0)
+	g.add_child(plaque)
+
+	return g
+
+
+static func _make_stone_lantern() -> Node3D:
+	var l := Node3D.new()
+	var stone := StandardMaterial3D.new()
+	stone.albedo_color = Color(0.42, 0.41, 0.39)
+	stone.roughness = 0.92
+
+	var glow := StandardMaterial3D.new()
+	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glow.albedo_color = Color(1.0, 0.80, 0.42)
+
+	# Pedestal + pillar
+	var post := MeshInstance3D.new()
+	var pm := CylinderMesh.new()
+	pm.top_radius = 0.18
+	pm.bottom_radius = 0.32
+	pm.height = 1.6
+	post.mesh = pm
+	post.material_override = stone
+	post.position = Vector3(0, 0.8, 0)
+	l.add_child(post)
+
+	# Firebox glow
+	var fire := MeshInstance3D.new()
+	var fm := BoxMesh.new()
+	fm.size = Vector3(0.46, 0.52, 0.46)
+	fire.mesh = fm
+	fire.material_override = glow
+	fire.position = Vector3(0, 1.86, 0)
+	l.add_child(fire)
+
+	# Pagoda roof
+	var roof := MeshInstance3D.new()
+	var rm := CylinderMesh.new()
+	rm.top_radius = 0.08
+	rm.bottom_radius = 0.78
+	rm.height = 0.48
+	rm.radial_segments = 6
+	roof.mesh = rm
+	roof.material_override = stone
+	roof.position = Vector3(0, 2.34, 0)
+	l.add_child(roof)
+
+	# Warm point light
+	var light := OmniLight3D.new()
+	light.light_color = Color(1.0, 0.72, 0.34)
+	light.light_energy = 1.4
+	light.omni_range = 8.5
+	light.position = Vector3(0, 1.9, 0)
+	l.add_child(light)
+
+	return l
+
+
+static func _make_nation_banner(element: int) -> Node3D:
+	var b := Node3D.new()
+	var wood := StandardMaterial3D.new()
+	wood.albedo_color = Color(0.16, 0.11, 0.09)
+	wood.roughness = 0.7
+
+	var pole := MeshInstance3D.new()
+	var pm := CylinderMesh.new()
+	pm.top_radius = 0.07
+	pm.bottom_radius = 0.09
+	pm.height = 5.4
+	pole.mesh = pm
+	pole.material_override = wood
+	pole.position = Vector3(0, 2.7, 0)
+	b.add_child(pole)
+
+	var cross := MeshInstance3D.new()
+	var cm := BoxMesh.new()
+	cm.size = Vector3(1.5, 0.1, 0.1)
+	cross.mesh = cm
+	cross.material_override = wood
+	cross.position = Vector3(0, 5.1, 0.1)
+	b.add_child(cross)
+
+	var cloth := MeshInstance3D.new()
+	var clm := BoxMesh.new()
+	clm.size = Vector3(1.25, 3.1, 0.05)
+	cloth.mesh = clm
+	var cmat := StandardMaterial3D.new()
+	cmat.albedo_color = NATION_PRIMARY[element % 4]
+	cmat.roughness = 0.75
+	cloth.material_override = cmat
+	cloth.position = Vector3(0, 3.5, 0.12)
+	b.add_child(cloth)
+
+	var emblem := MeshInstance3D.new()
+	var em := CylinderMesh.new()
+	em.top_radius = 0.36
+	em.bottom_radius = 0.36
+	em.height = 0.07
+	em.radial_segments = 16
+	emblem.mesh = em
+	var emat := StandardMaterial3D.new()
+	emat.albedo_color = NATION_ACCENT[element % 4]
+	emat.emission_enabled = true
+	emat.emission = NATION_ACCENT[element % 4]
+	emat.emission_energy_multiplier = 0.7
+	emblem.material_override = emat
+	emblem.rotation_degrees = Vector3(90, 0, 0)
+	emblem.position = Vector3(0, 3.85, 0.15)
+	b.add_child(emblem)
+
+	return b
+
+
+# ---------- Avatar / Elemental Character Styling ----------
+static func style_fighter(fighter: Node3D, element: int) -> void:
+	if fighter == null or not is_instance_valid(fighter):
+		return
+	var el := clampi(element, 0, 3)
+	var primary: Color = NATION_PRIMARY[el]
+	var accent: Color = NATION_ACCENT[el]
+
+	# Remove old elemental styling if switching elements
+	var old := fighter.get_node_or_null("ElementalAura")
+	if old != null:
+		old.queue_free()
+
+	var aura := Node3D.new()
+	aura.name = "ElementalAura"
+	fighter.add_child(aura)
+
+	# Glowing elemental chi ring around waist/feet
+	var ring := MeshInstance3D.new()
+	var tor := TorusMesh.new()
+	tor.inner_radius = 0.44
+	tor.outer_radius = 0.50
+	ring.mesh = tor
+	var rmat := StandardMaterial3D.new()
+	rmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	rmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	rmat.albedo_color = Color(accent.r, accent.g, accent.b, 0.55)
+	ring.material_override = rmat
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ring.position = Vector3(0.0, 0.12, 0.0)
+	aura.add_child(ring)
+
+	# Subtle rising elemental chi motes around the bender
+	var motes := CPUParticles3D.new()
+	motes.amount = 14
+	motes.lifetime = 1.3
+	motes.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
+	motes.emission_ring_radius = 0.52
+	motes.emission_ring_inner_radius = 0.35
+	motes.emission_ring_height = 0.25
+	motes.direction = Vector3.UP
+	motes.spread = 18.0
+	motes.gravity = Vector3(0.0, 0.35, 0.0)
+	motes.initial_velocity_min = 0.4
+	motes.initial_velocity_max = 1.0
+	var sp := SphereMesh.new()
+	sp.radius = 0.035
+	sp.height = 0.07
+	var smat := StandardMaterial3D.new()
+	smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	smat.vertex_color_use_as_albedo = true
+	sp.material = smat
+	motes.mesh = sp
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.3, 1.0])
+	g.colors = PackedColorArray([
+		Color(primary.r, primary.g, primary.b, 0.0),
+		Color(accent.r, accent.g, accent.b, 0.72),
+		Color(primary.r, primary.g, primary.b, 0.0),
+	])
+	motes.color_ramp = g
+	motes.position = Vector3(0.0, 0.2, 0.0)
+	aura.add_child(motes)
+
+	# Keep original character skin & clothing colors untouched (no full-body tint overlay)
+	var model_node := fighter.get_node_or_null("Model")
+	if model_node != null:
+		for m in model_node.find_children("*", "MeshInstance3D", true, false):
+			var mi := m as MeshInstance3D
+			if mi != null:
+				mi.material_overlay = null

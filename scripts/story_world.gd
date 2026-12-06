@@ -1,0 +1,781 @@
+extends Node3D
+
+const PLAYER_SCENE := "res://scenes/player.tscn"
+const FIGHTER_SCENES := [
+	"res://scenes/fighter.tscn",
+	"res://scenes/fighter2.tscn",
+]
+
+const CHAPTERS := [
+	{
+		"id": "republic_city",
+		"title": "CHAPTER 1: REPUBLIC CITY",
+		"subtitle": "Harbor Pro-Bending Plaza",
+		"intro": "Republic City is under lockdown. Rogue benders and guards have seized the Harbor Plaza.\nClear out the guards and defeat Commander Tarlokk!",
+		"boss_intro": "COMMANDER TARLOKK steps onto the plaza!\n\"You think you can challenge the Republic City task force? Show me your bending!\"",
+		"victory": "Republic City Plaza is free! Next destination: the towering walls of Ba Sing Se.",
+		"floor_color": Color(0.36, 0.38, 0.42),
+		"trim_color": Color(0.18, 0.42, 0.72),
+		"wall_color": Color(0.28, 0.33, 0.40),
+		"guards": [
+			{"name": "Republic Guard", "element": 1, "hp": 120.0, "diff": 0, "model": 0},
+			{"name": "Air Patrol Guard", "element": 0, "hp": 120.0, "diff": 1, "model": 1},
+		],
+		"boss": {"name": "Commander Tarlokk", "element": 1, "hp": 260.0, "diff": 1, "scale": 1.12, "model": 0},
+	},
+	{
+		"id": "ba_sing_se",
+		"title": "CHAPTER 2: BA SING SE",
+		"subtitle": "Earth Kingdom Outer Wall & Palace Courtyard",
+		"intro": "You have arrived at the impenetrable walls of Ba Sing Se.\nDai Li guards block the road to the palace—break through their Earthbending defense!",
+		"boss_intro": "GENERAL FONG shatters the courtyard tiles!\n\"No outsider passes the walls of Ba Sing Se without facing the Earth Kingdom's finest!\"",
+		"victory": "The gates of Ba Sing Se open before you! Final destination: the Fire Nation Capital.",
+		"floor_color": Color(0.45, 0.42, 0.34),
+		"trim_color": Color(0.20, 0.56, 0.30),
+		"wall_color": Color(0.38, 0.36, 0.30),
+		"guards": [
+			{"name": "Dai Li Agent", "element": 2, "hp": 135.0, "diff": 1, "model": 0},
+			{"name": "Earth Wall Guard", "element": 2, "hp": 135.0, "diff": 1, "model": 1},
+			{"name": "Palace Sentinel", "element": 0, "hp": 125.0, "diff": 1, "model": 0},
+		],
+		"boss": {"name": "General Fong", "element": 2, "hp": 320.0, "diff": 1, "scale": 1.15, "model": 1},
+	},
+	{
+		"id": "fire_nation",
+		"title": "CHAPTER 3: FIRE NATION CAPITAL",
+		"subtitle": "Royal Agni Kai Courtyard",
+		"intro": "You have entered the Fire Nation Capital.\nImperial Firebending Guards surround the Royal Plaza—survive the ambush to challenge the Fire Lord!",
+		"boss_intro": "THE FIRE LORD descends the obsidian steps!\n\"An Agni Kai it shall be. Let the flames decide who rules the Four Nations!\"",
+		"victory": "VICTORY! You have mastered the elements and brought balance across Republic City, Ba Sing Se, and the Fire Nation!",
+		"floor_color": Color(0.22, 0.19, 0.20),
+		"trim_color": Color(0.78, 0.16, 0.12),
+		"wall_color": Color(0.26, 0.14, 0.14),
+		"guards": [
+			{"name": "Imperial Fire Guard", "element": 3, "hp": 145.0, "diff": 1, "model": 1},
+			{"name": "Royal Firebender", "element": 3, "hp": 145.0, "diff": 1, "model": 0},
+			{"name": "Flame Captain", "element": 3, "hp": 160.0, "diff": 2, "model": 1},
+		],
+		"boss": {"name": "Fire Lord Ozai", "element": 3, "hp": 400.0, "diff": 2, "scale": 1.18, "model": 0},
+	},
+]
+
+var chapter_idx := 0
+var phase := 0            # 0 = intro, 1 = guards wave, 2 = boss wave, 3 = finished
+var player: Node3D = null
+var active_enemies: Array = []
+var boss_node: Node3D = null
+var total_wave := 0
+var _check_t := 0.0
+var _paused_for_story := false
+
+var ui_layer: CanvasLayer
+var objective_label: Label
+var boss_bar_box: VBoxContainer
+var boss_name_label: Label
+var boss_bar: ProgressBar
+var story_panel: Control
+var story_title: Label
+var story_body: Label
+var story_btn: Button
+var story_cb: Callable
+var pause_panel: Control
+
+
+func _ready() -> void:
+	chapter_idx = clampi(GameState.story_chapter, 0, CHAPTERS.size() - 1)
+	_build_environment(CHAPTERS[chapter_idx])
+	_spawn_player()
+	_build_ui()
+
+	if has_node("/root/Audio"):
+		var aud := get_node("/root/Audio")
+		aud.call("music", "battle_theme")
+		aud.call("sfx", "round_gong", Vector3.INF, -2.0, 0.02)
+
+	var ch: Dictionary = CHAPTERS[chapter_idx]
+	_show_story_card(str(ch["title"]), str(ch["intro"]), "BEGIN BATTLE", _start_guard_wave)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel") and not _paused_for_story and phase < 3:
+		_toggle_pause()
+
+
+func _toggle_pause() -> void:
+	var p := not get_tree().paused
+	get_tree().paused = p
+	pause_panel.visible = p
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if p else Input.MOUSE_MODE_CAPTURED
+
+
+func _process(delta: float) -> void:
+	if _paused_for_story or phase == 0 or phase == 3:
+		return
+	if player != null and is_instance_valid(player) and player.get("dead"):
+		phase = 3
+		_show_end_card("DEFEATED", "Your journey in %s was cut short. Rise again!" % str(CHAPTERS[chapter_idx]["subtitle"]), false)
+		return
+
+	if boss_node != null and is_instance_valid(boss_node) and boss_bar_box.visible:
+		var hp: float = float(boss_node.get("health"))
+		boss_bar.value = maxf(hp, 0.0)
+
+	_check_t += delta
+	if _check_t < 0.25:
+		return
+	_check_t = 0.0
+
+	var alive := 0
+	for e in active_enemies:
+		if is_instance_valid(e) and not e.get("dead"):
+			alive += 1
+
+	var ch: Dictionary = CHAPTERS[chapter_idx]
+	if phase == 1:
+		var defeated := total_wave - alive
+		objective_label.text = "%s   |   Defeat Guards: %d / %d" % [str(ch["title"]), defeated, total_wave]
+		if alive == 0:
+			phase = 2
+			boss_bar_box.visible = false
+			_show_story_card("BOSS APPROACHING", str(ch["boss_intro"]), "FIGHT BOSS", _start_boss_wave)
+	elif phase == 2:
+		var bname := str(ch["boss"]["name"])
+		objective_label.text = "%s   |   BOSS: %s" % [str(ch["title"]), bname]
+		if alive == 0:
+			phase = 3
+			boss_bar_box.visible = false
+			if has_node("/root/Audio"):
+				get_node("/root/Audio").call("sfx", "round_gong", Vector3.INF, -1.0, 0.02)
+			_show_end_card("CHAPTER COMPLETE!", str(ch["victory"]), true)
+
+
+# ---------- Wave Spawning ----------
+func _start_guard_wave() -> void:
+	phase = 1
+	active_enemies.clear()
+	var ch: Dictionary = CHAPTERS[chapter_idx]
+	var guards: Array = ch["guards"]
+	total_wave = guards.size()
+	for i in guards.size():
+		var g: Dictionary = guards[i]
+		var angle := lerpf(-0.55, 0.55, float(i) / maxf(float(guards.size() - 1), 1.0))
+		var pos := Vector3(sin(angle) * 14.0, 0.2, -14.0 + absf(sin(angle)) * 3.0)
+		var f := _spawn_enemy(g, pos)
+		if f != null:
+			active_enemies.append(f)
+
+
+func _start_boss_wave() -> void:
+	phase = 2
+	active_enemies.clear()
+	var ch: Dictionary = CHAPTERS[chapter_idx]
+	var b: Dictionary = ch["boss"]
+	var pos := Vector3(0.0, 0.2, -15.0)
+	boss_node = _spawn_enemy(b, pos)
+	if boss_node != null:
+		active_enemies.append(boss_node)
+		boss_name_label.text = str(b["name"]).to_upper()
+		boss_bar.max_value = float(b["hp"])
+		boss_bar.value = float(b["hp"])
+		boss_bar_box.visible = true
+	if has_node("/root/Audio"):
+		get_node("/root/Audio").call("sfx", "round_gong", Vector3.INF, -1.0, 0.02)
+
+
+func _spawn_player() -> void:
+	var ps: PackedScene = load(PLAYER_SCENE)
+	if ps == null:
+		return
+	player = ps.instantiate() as Node3D
+	player.position = Vector3(0.0, 0.2, 12.0)
+	add_child(player)
+	if player.has_method("_set_element"):
+		player.call("_set_element", GameState.player_element)
+	player.set_meta("team", 0)
+	var m := player.get_node_or_null("Model")
+	if m is Node3D:
+		(m as Node3D).rotation.y = PI
+
+
+func _spawn_enemy(cfg: Dictionary, pos: Vector3) -> Node3D:
+	var model_idx := int(cfg.get("model", 0)) % FIGHTER_SCENES.size()
+	var path: String = FIGHTER_SCENES[model_idx]
+	if not ResourceLoader.exists(path):
+		path = FIGHTER_SCENES[0]
+	var ps: PackedScene = load(path)
+	if ps == null:
+		return null
+	var f := ps.instantiate() as Node3D
+	f.set("team", 1)
+	f.set("element", int(cfg.get("element", 3)))
+	f.set("difficulty", int(cfg.get("diff", 1)))
+	f.set("max_health", float(cfg.get("hp", 150.0)))
+	f.set("respawn_after", 0.0)
+	f.position = pos
+	add_child(f)
+	f.set_meta("team", 1)
+	f.set("health", float(cfg.get("hp", 150.0)))
+	if cfg.has("scale"):
+		f.scale = Vector3.ONE * float(cfg["scale"])
+	if f.has_method("_update_hp_bar"):
+		f.call("_update_hp_bar")
+	JapaneseTheme.style_fighter(f, int(cfg.get("element", 3)))
+	return f
+
+
+# ---------- 3D Massive Open Story World (220m x 220m, Spirit Tree, Floating Islands, Hillside City) ----------
+func _build_environment(ch: Dictionary) -> void:
+	# Bright Avatar-style blue sky + crisp daylight sun
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-38.0, 32.0, 0.0)
+	sun.light_energy = 1.25
+	sun.shadow_enabled = true
+	add_child(sun)
+
+	JapaneseTheme.style_arena(self, Vector3.ZERO, chapter_idx)
+
+	# Massive open ground (220m x 220m) so you can run, glide, and fight freely!
+	var world_size := 220.0
+	var floor_body := StaticBody3D.new()
+	floor_body.collision_layer = 1
+	floor_body.collision_mask = 0
+	var fcol := CollisionShape3D.new()
+	var fbox := BoxShape3D.new()
+	fbox.size = Vector3(world_size, 1.0, world_size)
+	fcol.shape = fbox
+	fcol.position = Vector3(0.0, -0.5, 0.0)
+	floor_body.add_child(fcol)
+
+	var fmesh := MeshInstance3D.new()
+	var fm := BoxMesh.new()
+	fm.size = Vector3(world_size, 1.0, world_size)
+	fmesh.mesh = fm
+	var fmat := StandardMaterial3D.new()
+	fmat.albedo_color = ch["floor_color"]
+	fmat.roughness = 0.88
+	fmesh.material_override = fmat
+	fmesh.position = Vector3(0.0, -0.5, 0.0)
+	floor_body.add_child(fmesh)
+	add_child(floor_body)
+
+	# Grand central courtyard circle (26m radius)
+	var ring := MeshInstance3D.new()
+	var rm := CylinderMesh.new()
+	rm.top_radius = 26.0
+	rm.bottom_radius = 26.0
+	rm.height = 0.04
+	ring.mesh = rm
+	var rmat := StandardMaterial3D.new()
+	rmat.albedo_color = ch["trim_color"]
+	rmat.roughness = 0.65
+	ring.material_override = rmat
+	ring.position = Vector3(0.0, 0.02, 0.0)
+	add_child(ring)
+
+	var inner := MeshInstance3D.new()
+	var im := CylinderMesh.new()
+	im.top_radius = 24.4
+	im.bottom_radius = 24.4
+	im.height = 0.05
+	inner.mesh = im
+	inner.material_override = fmat
+	inner.position = Vector3(0.0, 0.025, 0.0)
+	add_child(inner)
+
+	# Outer distant world boundary walls (at +/- 110m so the world feels truly huge)
+	var wall_mat := StandardMaterial3D.new()
+	wall_mat.albedo_color = ch["wall_color"]
+	wall_mat.roughness = 0.88
+	var trim_mat := StandardMaterial3D.new()
+	trim_mat.albedo_color = ch["trim_color"]
+	trim_mat.roughness = 0.5
+	var half := world_size * 0.5
+
+	for side in [
+		[Vector3(0, 2.0, -half), Vector3(world_size, 4.0, 2.0)],
+		[Vector3(0, 2.0, half),  Vector3(world_size, 4.0, 2.0)],
+		[Vector3(-half, 2.0, 0), Vector3(2.0, 4.0, world_size)],
+		[Vector3(half, 2.0, 0),  Vector3(2.0, 4.0, world_size)],
+	]:
+		var wb := StaticBody3D.new()
+		wb.collision_layer = 1
+		var wc := CollisionShape3D.new()
+		var ws := BoxShape3D.new()
+		ws.size = side[1]
+		wc.shape = ws
+		wb.add_child(wc)
+		wb.position = side[0]
+		add_child(wb)
+
+	# Epic Flowbound/Avatar-style open world vistas around the huge plaza
+	_build_giant_spirit_tree(Vector3(38.0, 0.0, -48.0), chapter_idx)
+	_build_floating_islands()
+	_build_hillside_city(Vector3(-68.0, 0.0, -42.0), trim_mat)
+	_build_distant_waterfall_citadel(Vector3(-12.0, 0.0, -96.0), wall_mat, trim_mat)
+
+	# Chapter-specific nation architecture
+	var cid := str(ch["id"])
+	if cid == "republic_city":
+		_build_republic_city(wall_mat, trim_mat)
+	elif cid == "ba_sing_se":
+		_build_ba_sing_se(wall_mat, trim_mat)
+	else:
+		_build_fire_nation(wall_mat, trim_mat)
+
+
+func _build_giant_spirit_tree(pos: Vector3, idx: int) -> void:
+	var tree := Node3D.new()
+	tree.position = pos
+	add_child(tree)
+
+	var bark := StandardMaterial3D.new()
+	bark.albedo_color = Color(0.28, 0.20, 0.14)
+	bark.roughness = 0.92
+
+	var leaf_col := Color(0.46, 0.30, 0.78) if idx == 0 else (Color(0.24, 0.62, 0.34) if idx == 1 else Color(0.92, 0.50, 0.65))
+	var leaves := StandardMaterial3D.new()
+	leaves.albedo_color = leaf_col
+	leaves.roughness = 0.78
+
+	# Colossal arched roots (you can walk right between them!)
+	for i in 5:
+		var a := TAU * float(i) / 5.0
+		var root := MeshInstance3D.new()
+		var rm := CylinderMesh.new()
+		rm.top_radius = 2.6
+		rm.bottom_radius = 4.2
+		rm.height = 18.0
+		root.mesh = rm
+		root.material_override = bark
+		root.position = Vector3(cos(a) * 8.5, 7.5, sin(a) * 8.5)
+		root.rotation = Vector3(sin(a) * 0.42, 0.0, -cos(a) * 0.42)
+		tree.add_child(root)
+
+	# Massive central trunk
+	var trunk := MeshInstance3D.new()
+	var tm := CylinderMesh.new()
+	tm.top_radius = 5.5
+	tm.bottom_radius = 7.2
+	tm.height = 24.0
+	trunk.mesh = tm
+	trunk.material_override = bark
+	trunk.position = Vector3(0.0, 18.0, 0.0)
+	tree.add_child(trunk)
+
+	# Huge layered Spirit Tree canopy
+	var canopy_offsets := [
+		[Vector3(0, 32, 0), 22.0, 12.0],
+		[Vector3(-14, 29, 6), 15.0, 9.0],
+		[Vector3(15, 30, -5), 16.0, 9.5],
+		[Vector3(4, 30, 14), 14.0, 8.5],
+		[Vector3(-8, 31, -13), 15.0, 9.0],
+	]
+	for co in canopy_offsets:
+		var c := MeshInstance3D.new()
+		var sp := SphereMesh.new()
+		sp.radius = float(co[1])
+		sp.height = float(co[2]) * 2.0
+		c.mesh = sp
+		c.material_override = leaves
+		c.position = co[0]
+		tree.add_child(c)
+
+
+func _build_floating_islands() -> void:
+	var rock_mat := StandardMaterial3D.new()
+	rock_mat.albedo_color = Color(0.38, 0.35, 0.32)
+	rock_mat.roughness = 0.94
+
+	var grass_mat := StandardMaterial3D.new()
+	grass_mat.albedo_color = Color(0.28, 0.56, 0.30)
+	grass_mat.roughness = 0.85
+
+	var islands := [
+		[Vector3(-36.0, 32.0, -68.0), 1.2],
+		[Vector3(14.0, 36.0, -76.0), 1.0],
+		[Vector3(72.0, 30.0, -28.0), 1.35],
+		[Vector3(-74.0, 34.0, 18.0), 1.1],
+	]
+	for isl in islands:
+		var holder := Node3D.new()
+		holder.position = isl[0]
+		holder.scale = Vector3.ONE * float(isl[1])
+		add_child(holder)
+
+		# Inverted rocky cone
+		var cone := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 7.5
+		cm.bottom_radius = 0.6
+		cm.height = 14.0
+		cm.radial_segments = 7
+		cone.mesh = cm
+		cone.material_override = rock_mat
+		cone.position = Vector3(0.0, -7.0, 0.0)
+		holder.add_child(cone)
+
+		# Lush grass plateau on top
+		var top := MeshInstance3D.new()
+		var tm := CylinderMesh.new()
+		tm.top_radius = 7.8
+		tm.bottom_radius = 7.5
+		tm.height = 1.6
+		tm.radial_segments = 7
+		top.mesh = tm
+		top.material_override = grass_mat
+		top.position = Vector3(0.0, 0.5, 0.0)
+		holder.add_child(top)
+
+		# Gentle floating bob animation
+		var tw := holder.create_tween().set_loops()
+		tw.tween_property(holder, "position:y", float(isl[0].y) + 2.2, 3.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		tw.tween_property(holder, "position:y", float(isl[0].y) - 1.2, 3.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+
+func _build_hillside_city(origin: Vector3, roof_mat: Material) -> void:
+	# Tiered Avatar-style hillside town climbing up the ridge
+	var stucco := StandardMaterial3D.new()
+	stucco.albedo_color = Color(0.88, 0.85, 0.80)
+	stucco.roughness = 0.82
+
+	var hill_mat := StandardMaterial3D.new()
+	hill_mat.albedo_color = Color(0.28, 0.44, 0.26)
+	hill_mat.roughness = 0.92
+
+	# Stepped hillside base
+	for tier in 4:
+		var h := MeshInstance3D.new()
+		var hm := BoxMesh.new()
+		hm.size = Vector3(36.0, 6.0 + tier * 5.0, 68.0)
+		h.mesh = hm
+		h.material_override = hill_mat
+		h.position = origin + Vector3(-tier * 11.0, (6.0 + tier * 5.0) * 0.5, 0.0)
+		add_child(h)
+
+		# Row of houses on each terrace
+		for k in 6:
+			var z_off := lerpf(-26.0, 26.0, float(k) / 5.0)
+			var y_top := 6.0 + tier * 5.0
+			var house := MeshInstance3D.new()
+			var b := BoxMesh.new()
+			b.size = Vector3(5.5, 4.2, 5.5)
+			house.mesh = b
+			house.material_override = stucco
+			house.position = origin + Vector3(-tier * 11.0 + 4.0, y_top + 2.1, z_off)
+			add_child(house)
+
+			var roof := MeshInstance3D.new()
+			var r := CylinderMesh.new()
+			r.top_radius = 0.3
+			r.bottom_radius = 4.6
+			r.height = 2.6
+			r.radial_segments = 4
+			roof.mesh = r
+			roof.material_override = roof_mat
+			roof.rotation_degrees.y = 45.0
+			roof.position = house.position + Vector3(0.0, 3.3, 0.0)
+			add_child(roof)
+
+
+func _build_distant_waterfall_citadel(pos: Vector3, wall_mat: Material, trim_mat: Material) -> void:
+	# Distant cliff fortress + shimmering waterfall plunging down
+	var cliff := MeshInstance3D.new()
+	var cm := BoxMesh.new()
+	cm.size = Vector3(52.0, 26.0, 18.0)
+	cliff.mesh = cm
+	cliff.material_override = wall_mat
+	cliff.position = pos + Vector3(0.0, 13.0, 0.0)
+	add_child(cliff)
+
+	var keep := MeshInstance3D.new()
+	var km := BoxMesh.new()
+	km.size = Vector3(24.0, 18.0, 12.0)
+	keep.mesh = km
+	keep.material_override = trim_mat
+	keep.position = pos + Vector3(0.0, 33.0, -1.0)
+	add_child(keep)
+
+	# Glowing waterfall sheet
+	var wf := MeshInstance3D.new()
+	var wfm := BoxMesh.new()
+	wfm.size = Vector3(5.5, 25.0, 0.8)
+	wf.mesh = wfm
+	var wfmat := StandardMaterial3D.new()
+	wfmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	wfmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	wfmat.albedo_color = Color(0.72, 0.90, 1.0, 0.78)
+	wf.material_override = wfmat
+	wf.position = pos + Vector3(-12.0, 12.5, 9.2)
+	add_child(wf)
+
+
+func _build_republic_city(wall_mat: Material, trim_mat: Material) -> void:
+	# Art-Deco Republic City skyline towers + golden Pro-Bending dome in the background
+	var gold := StandardMaterial3D.new()
+	gold.albedo_color = Color(0.88, 0.72, 0.28)
+	gold.metallic = 0.55
+	gold.roughness = 0.35
+
+	var towers := [
+		Vector3(-28, 12, -36), Vector3(-14, 16, -40), Vector3(0, 19, -42),
+		Vector3(15, 15, -39), Vector3(29, 11, -35),
+		Vector3(-34, 10, -10), Vector3(34, 11, -12),
+	]
+	for tpos in towers:
+		var t := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(7.0, tpos.y * 2.0, 7.0)
+		t.mesh = bm
+		t.material_override = wall_mat
+		t.position = tpos
+		add_child(t)
+
+		var dome := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 3.2
+		sm.height = 4.5
+		dome.mesh = sm
+		dome.material_override = gold
+		dome.position = Vector3(tpos.x, tpos.y * 2.0, tpos.z)
+		add_child(dome)
+
+	# Harbor flags at corners
+	for sx in [-18.0, 18.0]:
+		for sz in [-18.0, 18.0]:
+			var b := JapaneseTheme._make_nation_banner(1 if sx < 0 else 0)
+			add_child(b)
+			b.position = Vector3(sx, 0.0, sz)
+
+
+func _build_ba_sing_se(wall_mat: Material, trim_mat: Material) -> void:
+	# Towering Ba Sing Se outer wall segments + green-tiled Earth Kingdom palace gate
+	for x in [-26.0, -13.0, 0.0, 13.0, 26.0]:
+		var wall := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(12.5, 14.0, 3.0)
+		wall.mesh = bm
+		wall.material_override = wall_mat
+		wall.position = Vector3(x, 7.0, -28.0)
+		add_child(wall)
+
+		var roof := MeshInstance3D.new()
+		var rm := BoxMesh.new()
+		rm.size = Vector3(13.2, 1.2, 4.2)
+		roof.mesh = rm
+		roof.material_override = trim_mat
+		roof.position = Vector3(x, 14.4, -28.0)
+		add_child(roof)
+
+	# Jade palace pillars & stone lanterns along the sides
+	for sx in [-20.0, 20.0]:
+		for sz in [-14.0, 0.0, 14.0]:
+			var l := JapaneseTheme._make_stone_lantern()
+			add_child(l)
+			l.position = Vector3(sx, 0.0, sz)
+	for sx in [-16.0, 16.0]:
+		var b := JapaneseTheme._make_nation_banner(2)
+		add_child(b)
+		b.position = Vector3(sx, 0.0, -20.0)
+
+
+func _build_fire_nation(_wall_mat: Material, trim_mat: Material) -> void:
+	# Royal Fire Nation Torii Gate + obsidian steps + glowing flame braziers
+	var gate := JapaneseTheme._make_torii_gate()
+	add_child(gate)
+	gate.position = Vector3(0.0, 0.0, -22.0)
+	gate.scale = Vector3.ONE * 1.45
+
+	var dark := StandardMaterial3D.new()
+	dark.albedo_color = Color(0.14, 0.12, 0.14)
+	dark.roughness = 0.7
+
+	var palace := MeshInstance3D.new()
+	var pm := BoxMesh.new()
+	pm.size = Vector3(26.0, 12.0, 8.0)
+	palace.mesh = pm
+	palace.material_override = dark
+	palace.position = Vector3(0.0, 6.0, -34.0)
+	add_child(palace)
+
+	var roof := MeshInstance3D.new()
+	var rm := BoxMesh.new()
+	rm.size = Vector3(30.0, 1.6, 10.0)
+	roof.mesh = rm
+	roof.material_override = trim_mat
+	roof.position = Vector3(0.0, 12.6, -34.0)
+	add_child(roof)
+
+	# Flame braziers & Fire Nation imperial banners
+	for sx in [-19.0, 19.0]:
+		for sz in [-14.0, 0.0, 14.0]:
+			var l := JapaneseTheme._make_stone_lantern()
+			add_child(l)
+			l.position = Vector3(sx, 0.0, sz)
+		var b := JapaneseTheme._make_nation_banner(3)
+		add_child(b)
+		b.position = Vector3(sx * 0.85, 0.0, -20.0)
+
+
+# ---------- Story Mode UI ----------
+func _build_ui() -> void:
+	ui_layer = CanvasLayer.new()
+	ui_layer.layer = 60
+	ui_layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(ui_layer)
+
+	# Top objective label
+	objective_label = UiKit.label(str(CHAPTERS[chapter_idx]["title"]), 22, Color(1.0, 0.92, 0.68))
+	objective_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	objective_label.offset_top = 8
+	objective_label.offset_bottom = 42
+	objective_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui_layer.add_child(objective_label)
+
+	# Boss Health Bar
+	boss_bar_box = VBoxContainer.new()
+	boss_bar_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	boss_bar_box.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	boss_bar_box.offset_top = 48
+	boss_bar_box.offset_bottom = 104
+	boss_bar_box.offset_left = 260
+	boss_bar_box.offset_right = -260
+	boss_bar_box.visible = false
+	ui_layer.add_child(boss_bar_box)
+
+	boss_name_label = UiKit.label("BOSS", 18, Color(1.0, 0.45, 0.35))
+	boss_bar_box.add_child(boss_name_label)
+
+	boss_bar = ProgressBar.new()
+	boss_bar.custom_minimum_size = Vector2(360, 22)
+	boss_bar.show_percentage = false
+	var bbg := StyleBoxFlat.new()
+	bbg.bg_color = Color(0.08, 0.06, 0.08, 0.88)
+	bbg.set_corner_radius_all(6)
+	boss_bar.add_theme_stylebox_override("background", bbg)
+	var bfill := StyleBoxFlat.new()
+	bfill.bg_color = Color(0.92, 0.22, 0.18)
+	bfill.set_corner_radius_all(6)
+	boss_bar.add_theme_stylebox_override("fill", bfill)
+	boss_bar_box.add_child(boss_bar)
+
+	# Story Dialogue Card Overlay
+	var dim := ColorRect.new()
+	dim.color = Color(0.03, 0.04, 0.08, 0.78)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.visible = false
+	ui_layer.add_child(dim)
+	story_panel = dim
+
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.add_child(center)
+
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(680, 290)
+	var cst := StyleBoxFlat.new()
+	cst.bg_color = Color(0.09, 0.11, 0.17, 0.96)
+	cst.set_corner_radius_all(14)
+	cst.border_color = Color(0.95, 0.78, 0.38, 0.8)
+	cst.set_border_width_all(3)
+	cst.set_content_margin_all(28)
+	card.add_theme_stylebox_override("panel", cst)
+	center.add_child(card)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 16)
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	card.add_child(vb)
+
+	story_title = UiKit.label("", 34, Color(1.0, 0.84, 0.36))
+	vb.add_child(story_title)
+
+	story_body = UiKit.label("", 20, Color(0.92, 0.94, 0.98))
+	story_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vb.add_child(story_body)
+
+	story_btn = UiKit.button("CONTINUE", _on_story_continue, Color(0.76, 0.20, 0.14), Vector2(280, 58), 24)
+	var btn_center := CenterContainer.new()
+	btn_center.add_child(story_btn)
+	vb.add_child(btn_center)
+
+	# Pause Overlay
+	var pdim := ColorRect.new()
+	pdim.color = Color(0, 0, 0, 0.7)
+	pdim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	pdim.visible = false
+	ui_layer.add_child(pdim)
+	pause_panel = pdim
+	var pc := CenterContainer.new()
+	pc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	pdim.add_child(pc)
+	var pbox := VBoxContainer.new()
+	pbox.add_theme_constant_override("separation", 14)
+	pc.add_child(pbox)
+	pbox.add_child(UiKit.label("STORY PAUSED", 52, Color(1.0, 0.8, 0.3)))
+	pbox.add_child(UiKit.button("Resume", _toggle_pause))
+	pbox.add_child(UiKit.button("Restart Chapter", _retry_chapter))
+	pbox.add_child(UiKit.button("Main Menu", _go_menu))
+
+
+func _show_story_card(title: String, body: String, btn_text: String, cb: Callable) -> void:
+	_paused_for_story = true
+	get_tree().paused = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	story_title.text = title
+	story_body.text = body
+	story_btn.text = btn_text
+	story_cb = cb
+	story_panel.visible = true
+
+
+func _on_story_continue() -> void:
+	story_panel.visible = false
+	_paused_for_story = false
+	get_tree().paused = false
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if story_cb.is_valid():
+		var cb := story_cb
+		story_cb = Callable()
+		cb.call()
+
+
+func _show_end_card(title: String, body: String, won: bool) -> void:
+	_paused_for_story = true
+	get_tree().paused = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.78)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	ui_layer.add_child(dim)
+	var c := CenterContainer.new()
+	c.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.add_child(c)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 16)
+	c.add_child(vb)
+	vb.add_child(UiKit.label(title, 54, Color(0.45, 0.95, 0.55) if won else Color(1.0, 0.35, 0.32)))
+	var bl := UiKit.label(body, 22, Color(0.95, 0.95, 0.98))
+	bl.custom_minimum_size = Vector2(640, 0)
+	bl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vb.add_child(bl)
+	if won and chapter_idx + 1 < CHAPTERS.size():
+		vb.add_child(UiKit.button("NEXT CHAPTER  →", _next_chapter, Color(0.22, 0.58, 0.34), Vector2(340, 68), 26))
+	vb.add_child(UiKit.button("Retry Chapter", _retry_chapter))
+	vb.add_child(UiKit.button("Main Menu", _go_menu, Color(0.25, 0.25, 0.3)))
+
+
+func _next_chapter() -> void:
+	get_tree().paused = false
+	GameState.story_chapter = chapter_idx + 1
+	get_tree().change_scene_to_file(GameState.STORY_PATH)
+
+
+func _retry_chapter() -> void:
+	get_tree().paused = false
+	get_tree().change_scene_to_file(GameState.STORY_PATH)
+
+
+func _go_menu() -> void:
+	get_tree().paused = false
+	MatchManager.go_menu("title")

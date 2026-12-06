@@ -17,7 +17,7 @@ var top_label: Label
 var banner: Label
 var pause_panel: Control
 var result_panel: Control
-
+var touch: Control
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -117,6 +117,10 @@ func _process(delta: float) -> void:
 		if _check_t >= 0.25:
 			_check_t = 0.0
 			_check_round()
+	if touch != null and is_instance_valid(touch):
+		var on := GameState.touch_enabled() and in_arena and arena_ready and not match_over and not get_tree().paused
+		touch.visible = on
+		touch.call("set_enabled", on)
 
 
 func _on_scene_changed(sc: Node) -> void:
@@ -132,11 +136,31 @@ func _on_scene_changed(sc: Node) -> void:
 	if not is_instance_valid(sc) or get_tree().current_scene != sc:
 		return
 	_setup_teams(sc)
+	var player_node: Node3D = get_tree().get_first_node_in_group("player") as Node3D
+	var arena_center := player_node.global_position if player_node != null else Vector3.ZERO
+	JapaneseTheme.style_arena(sc, arena_center, GameState.arena_index)
 	arena_ready = true
+	_setup_touch()
+	if has_node("/root/Audio"):
+		var aud := get_node("/root/Audio")
+		aud.call("music", "battle_theme")
+		aud.call("sfx", "round_gong", Vector3.INF, -2.0, 0.02)
 	_banner("ROUND %d" % GameState.round_number, Color(1, 1, 1), 1.0)
 	await get_tree().create_timer(1.0).timeout
 	if in_arena:
 		_banner("FIGHT!", Color(1.0, 0.7, 0.2), 0.9)
+
+
+func _setup_touch() -> void:
+	if not GameState.touch_enabled():
+		return
+	if touch == null or not is_instance_valid(touch):
+		var script = load("res://scripts/touch_controls.gd")
+		touch = script.new()
+		touch.set_anchors_preset(Control.PRESET_FULL_RECT)
+		touch.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		touch.process_mode = Node.PROCESS_MODE_ALWAYS
+		layer.add_child(touch)
 
 
 # ---------- Building the teams ----------
@@ -233,10 +257,16 @@ func _configure(f: Node, team: int, element: int) -> void:
 	f.set("respawn_after", 0.0)
 	f.set("team", team)
 	f.set_meta("team", team)
-	for g in ["team_0", "team_1"]:
+	for g in ["team_0", "team_1", "enemies"]:
 		if f.is_in_group(g):
 			f.remove_from_group(g)
 	f.add_to_group("team_" + str(team))
+	if team != 0:
+		f.add_to_group("enemies")
+	if f.has_method("_update_hp_bar"):
+		f.call("_update_hp_bar")
+	if f is Node3D:
+		JapaneseTheme.style_fighter(f as Node3D, element)
 
 
 func _spawn(path: String, scene: Node, team: int, pos: Vector3, look_at_pos: Vector3) -> Node:
@@ -322,6 +352,7 @@ func _check_round() -> void:
 
 
 func _end_round(alive: Array) -> void:
+	print("ROUND END | your team alive=", alive[0], " enemies alive=", alive[1])
 	round_over = true
 	var winner := -1
 	if alive[1] == 0 and alive[0] > 0:
@@ -332,6 +363,8 @@ func _end_round(alive: Array) -> void:
 		GameState.wins[winner] += 1
 	var txt := "ROUND WON" if winner == 0 else ("ROUND LOST" if winner == 1 else "DRAW")
 	var col := Color(0.4, 1.0, 0.5) if winner == 0 else (Color(1.0, 0.35, 0.35) if winner == 1 else Color(1, 1, 1))
+	if has_node("/root/Audio"):
+		get_node("/root/Audio").call("sfx", "round_gong", Vector3.INF, -1.0, 0.02)
 	_banner(txt, col, 2.4)
 	await get_tree().create_timer(2.6).timeout
 	if not match_active or not in_arena:
