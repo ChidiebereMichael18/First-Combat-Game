@@ -2,7 +2,7 @@ extends Node
 
 const SFX_DIR := "res://assets/audio/sfx/"
 const MUSIC_DIR := "res://assets/audio/music/"
-const EXT := [".ogg", ".wav", ".mp3"]
+const EXT := [".mp3", ".ogg", ".wav"]
 const MAX_VOICES := 24
 const SHOT := ["air_shot", "water_shot", "rock_shot", "fire_shot"]
 const HIT := ["air_hit", "water_hit", "rock_hit", "fire_hit"]

@@ -8,20 +8,21 @@ const FIGHTER_SCENES := [
 
 const CHAPTERS := [
 	{
-		"id": "republic_city",
-		"title": "CHAPTER 1: REPUBLIC CITY",
-		"subtitle": "Harbor Pro-Bending Plaza",
-		"intro": "Republic City is under lockdown. Rogue benders and guards have seized the Harbor Plaza.\nClear out the guards and defeat Commander Tarlokk!",
-		"boss_intro": "COMMANDER TARLOKK steps onto the plaza!\n\"You think you can challenge the Republic City task force? Show me your bending!\"",
-		"victory": "Republic City Plaza is free! Next destination: the frozen walls of the Northern Water Tribe.",
-		"floor_color": Color(0.36, 0.38, 0.42),
-		"trim_color": Color(0.18, 0.42, 0.72),
-		"wall_color": Color(0.28, 0.33, 0.40),
+		"id": "air_temple",
+		"title": "CHAPTER 1: SOUTHERN AIR TEMPLE",
+		"subtitle": "Moonlit Mountain Sanctuary",
+		"intro": "High above the clouds stands the Southern Air Temple.\nProve your mastery against the Air Nomad Monks before facing Master Tenzin!",
+		"boss_intro": "MASTER TENZIN glides onto the moonlit stone court!\n\"Airbending is the element of freedom. Show me the wind obeys your spirit!\"",
+		"victory": "The Air Nomads bow in respect! Next destination: the frozen Northern Water Tribe.",
+		"floor_color": Color(0.54, 0.50, 0.44),
+		"trim_color": Color(0.92, 0.62, 0.18),
+		"wall_color": Color(0.46, 0.42, 0.38),
+		"lantern_color": Color(1.0, 0.72, 0.24),
 		"guards": [
-			{"name": "Republic Guard", "element": 1, "hp": 120.0, "diff": 0, "model": 0},
-			{"name": "Air Patrol Guard", "element": 0, "hp": 120.0, "diff": 1, "model": 1},
+			{"name": "Air Nomad Acolyte", "element": 0, "hp": 115.0, "diff": 0, "model": 0},
+			{"name": "Temple Wind Monk", "element": 0, "hp": 120.0, "diff": 1, "model": 1},
 		],
-		"boss": {"name": "Commander Tarlokk", "element": 1, "hp": 260.0, "diff": 1, "scale": 1.12, "model": 0},
+		"boss": {"name": "Master Tenzin", "element": 0, "hp": 250.0, "diff": 1, "scale": 1.10, "model": 0},
 	},
 	{
 		"id": "water_tribe",
@@ -30,13 +31,14 @@ const CHAPTERS := [
 		"intro": "You have reached the frozen citadel of the Northern Water Tribe.\nMaster Waterbenders guard the Spirit Oasis—defeat the sentinels and face Chief Unalaq!",
 		"boss_intro": "CHIEF UNALAQ rises above the ice courtyard!\n\"The spirits choose who is worthy. Show me if your bending can withstand the tide!\"",
 		"victory": "The Northern Water Tribe honors your strength! Next destination: the towering walls of Ba Sing Se.",
-		"floor_color": Color(0.76, 0.86, 0.94),
+		"floor_color": Color(0.68, 0.80, 0.90),
 		"trim_color": Color(0.18, 0.56, 0.88),
-		"wall_color": Color(0.54, 0.76, 0.90),
+		"wall_color": Color(0.48, 0.70, 0.86),
+		"lantern_color": Color(0.42, 0.84, 1.00),
 		"guards": [
 			{"name": "Ice Wall Sentinel", "element": 1, "hp": 130.0, "diff": 1, "model": 0},
 			{"name": "Glacier Waterbender", "element": 1, "hp": 130.0, "diff": 1, "model": 1},
-			{"name": "Northern Striker", "element": 0, "hp": 120.0, "diff": 1, "model": 0},
+			{"name": "Northern Tide Guard", "element": 1, "hp": 125.0, "diff": 1, "model": 0},
 		],
 		"boss": {"name": "Chief Unalaq", "element": 1, "hp": 300.0, "diff": 1, "scale": 1.14, "model": 1},
 	},
@@ -44,16 +46,17 @@ const CHAPTERS := [
 		"id": "ba_sing_se",
 		"title": "CHAPTER 3: BA SING SE",
 		"subtitle": "Earth Kingdom Outer Wall & Palace Courtyard",
-		"intro": "You have arrived at the impenetrable walls of Ba Sing Se.\nDai Li guards block the road to the palace—break through their Earthbending defense!",
+		"intro": "You have arrived at the impenetrable walls of Ba Sing Se.\nDai Li Earthbenders block the road to the palace—break through their stone defense!",
 		"boss_intro": "GENERAL FONG shatters the courtyard tiles!\n\"No outsider passes the walls of Ba Sing Se without facing the Earth Kingdom's finest!\"",
-		"victory": "The gates of Ba Sing Se open before you! Final destination: the Fire Nation Capital.",
-		"floor_color": Color(0.45, 0.42, 0.34),
+		"victory": "The gates of Ba Sing Se open before you! Next destination: the Fire Nation Capital.",
+		"floor_color": Color(0.42, 0.39, 0.32),
 		"trim_color": Color(0.20, 0.56, 0.30),
-		"wall_color": Color(0.38, 0.36, 0.30),
+		"wall_color": Color(0.35, 0.33, 0.28),
+		"lantern_color": Color(0.95, 0.44, 0.14),
 		"guards": [
 			{"name": "Dai Li Agent", "element": 2, "hp": 135.0, "diff": 1, "model": 0},
 			{"name": "Earth Wall Guard", "element": 2, "hp": 135.0, "diff": 1, "model": 1},
-			{"name": "Palace Sentinel", "element": 0, "hp": 125.0, "diff": 1, "model": 0},
+			{"name": "Royal Earth Soldier", "element": 2, "hp": 135.0, "diff": 1, "model": 0},
 		],
 		"boss": {"name": "General Fong", "element": 2, "hp": 340.0, "diff": 1, "scale": 1.15, "model": 1},
 	},
@@ -61,18 +64,36 @@ const CHAPTERS := [
 		"id": "fire_nation",
 		"title": "CHAPTER 4: FIRE NATION CAPITAL",
 		"subtitle": "Royal Agni Kai Courtyard",
-		"intro": "You have entered the Fire Nation Capital.\nImperial Firebending Guards surround the Royal Plaza—survive the ambush to challenge the Fire Lord!",
+		"intro": "You have entered the Fire Nation Capital.\nImperial Firebending Soldiers surround the Royal Plaza—survive the ambush to challenge the Fire Lord!",
 		"boss_intro": "THE FIRE LORD descends the obsidian steps!\n\"An Agni Kai it shall be. Let the flames decide who rules the Four Nations!\"",
-		"victory": "VICTORY! You have mastered the elements across Republic City, the Northern Water Tribe, Ba Sing Se, and the Fire Nation!",
+		"victory": "The Fire Nation bows! Final destination: Republic City Harbor Plaza.",
 		"floor_color": Color(0.22, 0.19, 0.20),
 		"trim_color": Color(0.78, 0.16, 0.12),
 		"wall_color": Color(0.26, 0.14, 0.14),
+		"lantern_color": Color(0.98, 0.18, 0.10),
 		"guards": [
 			{"name": "Imperial Fire Guard", "element": 3, "hp": 145.0, "diff": 1, "model": 1},
 			{"name": "Royal Firebender", "element": 3, "hp": 145.0, "diff": 1, "model": 0},
 			{"name": "Flame Captain", "element": 3, "hp": 160.0, "diff": 2, "model": 1},
 		],
 		"boss": {"name": "Fire Lord Ozai", "element": 3, "hp": 400.0, "diff": 2, "scale": 1.18, "model": 0},
+	},
+	{
+		"id": "republic_city",
+		"title": "CHAPTER 5: REPUBLIC CITY",
+		"subtitle": "Moonlit Harbor Pro-Bending Plaza",
+		"intro": "Republic City is under lockdown. Elite Republic Waterbending Task Force guards hold the Harbor Plaza.\nDefeat the task force and face Commander Tarlokk!",
+		"boss_intro": "COMMANDER TARLOKK steps onto the plaza!\n\"Republic City answers to me. Let's see what a true Avatar can do!\"",
+		"victory": "VICTORY! You have brought balance across the Air Temple, Water Tribe, Ba Sing Se, Fire Nation, and Republic City!",
+		"floor_color": Color(0.32, 0.34, 0.38),
+		"trim_color": Color(0.18, 0.42, 0.72),
+		"wall_color": Color(0.24, 0.28, 0.36),
+		"lantern_color": Color(0.98, 0.62, 0.18),
+		"guards": [
+			{"name": "Task Force Sentinel", "element": 1, "hp": 150.0, "diff": 1, "model": 0},
+			{"name": "Harbor Water Guard", "element": 1, "hp": 150.0, "diff": 2, "model": 1},
+		],
+		"boss": {"name": "Commander Tarlokk", "element": 1, "hp": 420.0, "diff": 2, "scale": 1.15, "model": 0},
 	},
 ]
 
@@ -240,18 +261,19 @@ func _spawn_enemy(cfg: Dictionary, pos: Vector3) -> Node3D:
 	return f
 
 
-# ---------- 3D Massive Open Story World (220m x 220m, Spirit Tree, Floating Islands, Hillside City) ----------
+# ---------- 3D Massive Moonlit Ancient Story World (Chinese Lanterns, Full Moon, Textured Stone) ----------
 func _build_environment(ch: Dictionary) -> void:
-	# Bright Avatar-style blue sky + crisp daylight sun
+	# Cool silver moonlight + warm Chinese lanterns everywhere!
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-38.0, 32.0, 0.0)
-	sun.light_energy = 1.25
+	sun.rotation_degrees = Vector3(-34.0, 28.0, 0.0)
+	sun.light_color = Color(0.74, 0.84, 1.0)
+	sun.light_energy = 0.72
 	sun.shadow_enabled = true
 	add_child(sun)
 
-	JapaneseTheme.style_arena(self, Vector3.ZERO, chapter_idx)
+	JapaneseTheme.apply_moonlit_night(self, Vector3.ZERO, chapter_idx)
 
-	# Massive open ground (220m x 220m) so you can run, glide, and fight freely!
+	# Massive open carved-stone courtyard (220m x 220m) with procedural stone texture!
 	var world_size := 220.0
 	var floor_body := StaticBody3D.new()
 	floor_body.collision_layer = 1
@@ -269,7 +291,17 @@ func _build_environment(ch: Dictionary) -> void:
 	fmesh.mesh = fm
 	var fmat := StandardMaterial3D.new()
 	fmat.albedo_color = ch["floor_color"]
-	fmat.roughness = 0.88
+	fmat.roughness = 0.86
+	var noise := FastNoiseLite.new()
+	noise.frequency = 0.06
+	noise.fractal_octaves = 3
+	var ntex := NoiseTexture2D.new()
+	ntex.width = 256
+	ntex.height = 256
+	ntex.seamless = true
+	ntex.noise = noise
+	fmat.albedo_texture = ntex
+	fmat.uv1_scale = Vector3(18.0, 18.0, 18.0)
 	fmesh.material_override = fmat
 	fmesh.position = Vector3(0.0, -0.5, 0.0)
 	floor_body.add_child(fmesh)
@@ -299,7 +331,7 @@ func _build_environment(ch: Dictionary) -> void:
 	inner.position = Vector3(0.0, 0.025, 0.0)
 	add_child(inner)
 
-	# Outer distant world boundary walls (at +/- 110m so the world feels truly huge)
+	# Outer distant world boundary walls (at +/- 110m)
 	var wall_mat := StandardMaterial3D.new()
 	wall_mat.albedo_color = ch["wall_color"]
 	wall_mat.roughness = 0.88
@@ -324,15 +356,26 @@ func _build_environment(ch: Dictionary) -> void:
 		wb.position = side[0]
 		add_child(wb)
 
-	# Epic Flowbound/Avatar-style open world vistas around the huge plaza
-	_build_giant_spirit_tree(Vector3(38.0, 0.0, -48.0), chapter_idx)
+	# Hanging Chinese Red & Gold Lantern Arches circling the entire courtyard!
+	var lcol: Color = ch.get("lantern_color", Color(0.98, 0.45, 0.15))
+	for i in 8:
+		var a := TAU * float(i) / 8.0
+		var arch := JapaneseTheme.make_lantern_arch(14.0, 6.4, lcol)
+		add_child(arch)
+		arch.position = Vector3(sin(a) * 30.0, 0.0, cos(a) * 30.0)
+		arch.rotation.y = a
+
+	# Epic Moonlit Ancient World landmarks
+	_build_giant_spirit_tree(Vector3(44.0, 0.0, -52.0), chapter_idx)
 	_build_floating_islands()
-	_build_hillside_city(Vector3(-68.0, 0.0, -42.0), trim_mat)
+	_build_hillside_city(Vector3(-72.0, 0.0, -44.0), trim_mat)
 	_build_distant_waterfall_citadel(Vector3(-12.0, 0.0, -96.0), wall_mat, trim_mat)
 
 	# Chapter-specific nation architecture
 	var cid := str(ch["id"])
-	if cid == "republic_city":
+	if cid == "air_temple":
+		_build_air_temple(wall_mat, trim_mat)
+	elif cid == "republic_city":
 		_build_republic_city(wall_mat, trim_mat)
 	elif cid == "water_tribe":
 		_build_water_tribe(wall_mat, trim_mat)
@@ -483,6 +526,18 @@ func _build_hillside_city(origin: Vector3, roof_mat: Material) -> void:
 			house.position = origin + Vector3(-tier * 11.0 + 4.0, y_top + 2.1, z_off)
 			add_child(house)
 
+			# Warm glowing paper shoji window facing the courtyard
+			var win := MeshInstance3D.new()
+			var wm := BoxMesh.new()
+			wm.size = Vector3(0.12, 1.5, 2.6)
+			win.mesh = wm
+			var wmat := StandardMaterial3D.new()
+			wmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			wmat.albedo_color = Color(1.0, 0.80, 0.42)
+			win.material_override = wmat
+			win.position = house.position + Vector3(2.78, 0.2, 0.0)
+			add_child(win)
+
 			var roof := MeshInstance3D.new()
 			var r := CylinderMesh.new()
 			r.top_radius = 0.3
@@ -526,6 +581,43 @@ func _build_distant_waterfall_citadel(pos: Vector3, wall_mat: Material, trim_mat
 	wf.material_override = wfmat
 	wf.position = pos + Vector3(-12.0, 12.5, 9.2)
 	add_child(wf)
+
+
+func _build_air_temple(wall_mat: Material, trim_mat: Material) -> void:
+	# Southern Air Temple: soaring multi-tier Air Nomad pagodas & saffron banners
+	var roof_blue := StandardMaterial3D.new()
+	roof_blue.albedo_color = Color(0.24, 0.42, 0.62)
+	roof_blue.roughness = 0.6
+
+	for x in [-22.0, 0.0, 22.0]:
+		var tiers := 4 if absf(x) < 1.0 else 3
+		for t in tiers:
+			var w := 10.0 - float(t) * 1.8
+			var y := 2.5 + float(t) * 5.2
+			var body := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = Vector3(w, 4.4, w)
+			body.mesh = bm
+			body.material_override = wall_mat
+			body.position = Vector3(x, y, -36.0)
+			add_child(body)
+
+			var roof := MeshInstance3D.new()
+			var rm := CylinderMesh.new()
+			rm.top_radius = 0.6 if t == tiers - 1 else w * 0.45
+			rm.bottom_radius = w * 0.85
+			rm.height = 2.2
+			rm.radial_segments = 4
+			roof.mesh = rm
+			roof.material_override = roof_blue if t % 2 == 0 else trim_mat
+			roof.rotation_degrees.y = 45.0
+			roof.position = Vector3(x, y + 3.0, -36.0)
+			add_child(roof)
+
+	for sx in [-18.0, 18.0]:
+		var b := JapaneseTheme._make_nation_banner(0)
+		add_child(b)
+		b.position = Vector3(sx, 0.0, -24.0)
 
 
 func _build_republic_city(wall_mat: Material, trim_mat: Material) -> void:

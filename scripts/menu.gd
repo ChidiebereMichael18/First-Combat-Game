@@ -11,6 +11,7 @@ const DIFFICULTIES := ["Easy", "Normal", "Hard"]
 var screens := {}
 var el_buttons: Array = []
 var char_buttons: Array = []
+var story_char_buttons: Array = []
 var diff_buttons: Array = []
 var quality_buttons: Array = []
 var touch_buttons: Array = []
@@ -88,10 +89,11 @@ func _build_story() -> void:
 		var cb := UiKit.button(cname, _pick_character.bind(i), Color(0.22, 0.24, 0.34), Vector2(165, 48), 16)
 		crow.add_child(cb)
 		story_char_buttons.append(cb)
-	box.add_child(UiKit.button("Chapter 1: Republic City\nHarbor Plaza & Commander Tarlokk", _start_story.bind(0), Color(0.24, 0.36, 0.62), Vector2(460, 70), 20))
-	box.add_child(UiKit.button("Chapter 2: Northern Water Tribe\nGlacier Ice Palace & Chief Unalaq", _start_story.bind(1), Color(0.14, 0.48, 0.78), Vector2(460, 70), 20))
-	box.add_child(UiKit.button("Chapter 3: Ba Sing Se\nEarth Kingdom Wall & General Fong", _start_story.bind(2), Color(0.22, 0.50, 0.28), Vector2(460, 70), 20))
-	box.add_child(UiKit.button("Chapter 4: Fire Nation Capital\nRoyal Agni Kai & Fire Lord Ozai", _start_story.bind(3), Color(0.72, 0.18, 0.14), Vector2(460, 70), 20))
+	box.add_child(UiKit.button("Chapter 1: Southern Air Temple\nAir Monks & Master Tenzin", _start_story.bind(0), Color(0.74, 0.50, 0.16), Vector2(460, 62), 19))
+	box.add_child(UiKit.button("Chapter 2: Northern Water Tribe\nGlacier Ice Palace & Chief Unalaq", _start_story.bind(1), Color(0.14, 0.48, 0.78), Vector2(460, 62), 19))
+	box.add_child(UiKit.button("Chapter 3: Ba Sing Se\nEarth Kingdom Wall & General Fong", _start_story.bind(2), Color(0.22, 0.50, 0.28), Vector2(460, 62), 19))
+	box.add_child(UiKit.button("Chapter 4: Fire Nation Capital\nRoyal Agni Kai & Fire Lord Ozai", _start_story.bind(3), Color(0.72, 0.18, 0.14), Vector2(460, 62), 19))
+	box.add_child(UiKit.button("Chapter 5: Republic City\nHarbor Plaza & Commander Tarlokk", _start_story.bind(4), Color(0.24, 0.36, 0.62), Vector2(460, 62), 19))
 	box.add_child(UiKit.button("Back", func(): _show("title"), Color(0.25, 0.25, 0.3), Vector2(340, 48), 20))
 
 
@@ -196,6 +198,10 @@ func _refresh_selection() -> void:
 		el_buttons[i].modulate = Color(1, 1, 1) if i == GameState.player_element else Color(0.55, 0.55, 0.6)
 	for i in char_buttons.size():
 		char_buttons[i].modulate = Color(1, 1, 1) if i == GameState.player_character else Color(0.55, 0.55, 0.6)
+	for i in story_char_buttons.size():
+		story_char_buttons[i].modulate = Color(1, 1, 1) if i == GameState.player_character else Color(0.55, 0.55, 0.6)
+	for i in story_char_buttons.size():
+		story_char_buttons[i].modulate = Color(1, 1, 1) if i == GameState.player_character else Color(0.55, 0.55, 0.6)
 	for i in diff_buttons.size():
 		diff_buttons[i].modulate = Color(1, 1, 1) if i == GameState.difficulty else Color(0.55, 0.55, 0.6)
 

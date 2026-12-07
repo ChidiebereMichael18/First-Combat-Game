@@ -79,9 +79,7 @@ static func _apply_sky_and_lighting(scene: Node, arena_index: int) -> void:
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.glow_enabled = true
-	env.glow_intensity = 0.35
-	env.glow_bloom = 0.08
+	env.glow_enabled = false
 	env.fog_enabled = true
 	env.fog_density = 0.0025
 	env.fog_sky_affect = 0.25
@@ -91,6 +89,187 @@ static func _apply_sky_and_lighting(scene: Node, arena_index: int) -> void:
 	if sun != null:
 		sun.light_color = sun_col
 		sun.light_energy = sun_energy
+
+
+# ---------- Moonlit Ancient Chinese / Japanese Night Mode (Story Mode) ----------
+static func apply_moonlit_night(scene: Node, center: Vector3, nation_idx: int) -> void:
+	if scene == null or not scene.is_inside_tree():
+		return
+	var env_node: WorldEnvironment = scene.find_child("WorldEnvironment", true, false) as WorldEnvironment
+	if env_node == null:
+		env_node = WorldEnvironment.new()
+		env_node.name = "WorldEnvironment"
+		scene.add_child(env_node)
+
+	var env := Environment.new()
+	env.background_mode = Environment.BG_SKY
+	var sky := Sky.new()
+	var mat := ProceduralSkyMaterial.new()
+	# Deep midnight indigo sky with soft moonlit horizon
+	mat.sky_top_color = Color(0.02, 0.03, 0.09)
+	mat.sky_horizon_color = Color(0.08, 0.13, 0.26) if nation_idx != 3 else Color(0.16, 0.07, 0.10)
+	mat.ground_bottom_color = Color(0.02, 0.02, 0.04)
+	mat.ground_horizon_color = Color(0.06, 0.09, 0.16)
+	mat.sky_curve = 0.20
+	sky.sky_material = mat
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.24, 0.32, 0.50)
+	env.ambient_light_energy = 0.52
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.glow_enabled = true
+	env.glow_intensity = 0.22
+	env.glow_bloom = 0.0
+	env.glow_hdr_threshold = 1.15
+	env.fog_enabled = true
+	env.fog_light_color = Color(0.08, 0.12, 0.22)
+	env.fog_density = 0.0038
+	env.fog_sky_affect = 0.30
+	env_node.environment = env
+
+	var sun: DirectionalLight3D = scene.find_child("DirectionalLight3D", true, false) as DirectionalLight3D
+	if sun != null:
+		sun.light_color = Color(0.72, 0.82, 1.0)
+		sun.light_energy = 0.72
+
+	var night_root := Node3D.new()
+	night_root.name = "MoonlitNightRoot"
+	scene.add_child(night_root)
+
+	# Huge luminous full moon high in the night sky
+	var moon := MeshInstance3D.new()
+	var ms := SphereMesh.new()
+	ms.radius = 12.5
+	ms.height = 25.0
+	moon.mesh = ms
+	var mmat := StandardMaterial3D.new()
+	mmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mmat.albedo_color = Color(1.0, 0.96, 0.86)
+	moon.material_override = mmat
+	moon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	night_root.add_child(moon)
+	moon.global_position = center + Vector3(-42.0, 72.0, -135.0)
+
+	# Soft moon glow halo
+	var halo := MeshInstance3D.new()
+	var hs := SphereMesh.new()
+	hs.radius = 19.0
+	hs.height = 38.0
+	halo.mesh = hs
+	var hmat := StandardMaterial3D.new()
+	hmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	hmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	hmat.albedo_color = Color(0.80, 0.88, 1.0, 0.12)
+	halo.material_override = hmat
+	halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	moon.add_child(halo)
+
+	# Drifting glowing Kongming Sky Lanterns rising gently into the night sky
+	var sky_lanterns := CPUParticles3D.new()
+	sky_lanterns.amount = 42
+	sky_lanterns.lifetime = 16.0
+	sky_lanterns.preprocess = 8.0
+	sky_lanterns.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	sky_lanterns.emission_box_extents = Vector3(68.0, 4.0, 68.0)
+	sky_lanterns.direction = Vector3(0.12, 1.0, -0.08)
+	sky_lanterns.spread = 14.0
+	sky_lanterns.gravity = Vector3(0.0, 0.12, 0.0)
+	sky_lanterns.initial_velocity_min = 1.2
+	sky_lanterns.initial_velocity_max = 2.6
+	var lmesh := CylinderMesh.new()
+	lmesh.top_radius = 0.32
+	lmesh.bottom_radius = 0.22
+	lmesh.height = 0.62
+	lmesh.radial_segments = 8
+	var lmat := StandardMaterial3D.new()
+	lmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	lmat.albedo_color = Color(1.0, 0.68, 0.22)
+	lmesh.material = lmat
+	sky_lanterns.mesh = lmesh
+	night_root.add_child(sky_lanterns)
+	sky_lanterns.global_position = center + Vector3(0.0, 8.0, 0.0)
+
+
+# Iconic glowing red & gold Chinese Paper Lantern
+static func make_chinese_lantern(color := Color(0.95, 0.22, 0.12), with_light := false) -> Node3D:
+	var n := Node3D.new()
+	var body := MeshInstance3D.new()
+	var sp := SphereMesh.new()
+	sp.radius = 0.36
+	sp.height = 0.82
+	sp.radial_segments = 12
+	sp.rings = 8
+	body.mesh = sp
+	var bmat := StandardMaterial3D.new()
+	bmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	bmat.albedo_color = color
+	body.material_override = bmat
+	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.add_child(body)
+
+	var gold := StandardMaterial3D.new()
+	gold.albedo_color = Color(0.95, 0.78, 0.28)
+	gold.metallic = 0.4
+	gold.roughness = 0.35
+	for y in [-0.42, 0.42]:
+		var cap := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.20
+		cm.bottom_radius = 0.20
+		cm.height = 0.10
+		cap.mesh = cm
+		cap.material_override = gold
+		cap.position.y = y
+		n.add_child(cap)
+
+	# Hanging tassel
+	var tassel := MeshInstance3D.new()
+	var tm := CylinderMesh.new()
+	tm.top_radius = 0.03
+	tm.bottom_radius = 0.06
+	tm.height = 0.42
+	tassel.mesh = tm
+	tassel.material_override = gold
+	tassel.position.y = -0.66
+	n.add_child(tassel)
+
+	if with_light:
+		var lt := OmniLight3D.new()
+		lt.light_color = color.lerp(Color(1.0, 0.78, 0.38), 0.55)
+		lt.light_energy = 2.2
+		lt.omni_range = 14.0
+		n.add_child(lt)
+	return n
+
+
+# Two lacquered wooden poles with a string of glowing Chinese lanterns draped between them
+static func make_lantern_arch(span := 12.0, height := 6.2, lantern_col := Color(0.96, 0.24, 0.12)) -> Node3D:
+	var arch := Node3D.new()
+	var lacquer := StandardMaterial3D.new()
+	lacquer.albedo_color = Color(0.36, 0.08, 0.07)
+	lacquer.roughness = 0.45
+
+	var half := span * 0.5
+	for sx in [-half, half]:
+		var pole := MeshInstance3D.new()
+		var pm := CylinderMesh.new()
+		pm.top_radius = 0.12
+		pm.bottom_radius = 0.16
+		pm.height = height
+		pole.mesh = pm
+		pole.material_override = lacquer
+		pole.position = Vector3(sx, height * 0.5, 0.0)
+		arch.add_child(pole)
+
+	var count := 5
+	for i in count:
+		var u := float(i) / float(count - 1)
+		var x := lerpf(-half + 1.2, half - 1.2, u)
+		var sag := sin(u * PI) * 1.15
+		var lan := make_chinese_lantern(lantern_col, i == 2)
+		lan.position = Vector3(x, height - 0.55 - sag, 0.0)
+		arch.add_child(lan)
+	return arch
 
 
 static func _spawn_sakura_petals(root: Node3D, center: Vector3) -> void:

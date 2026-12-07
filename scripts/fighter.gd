@@ -366,8 +366,8 @@ func _think(dist: float, d: Dictionary) -> void:
 		elif dodge_cd <= 0.0:
 			_dodge(threat)
 		return
-	# 2. special move from a distance
-	if special_cd <= 0.0 and dist > 6.0 and dist < 36.0:
+	# 2. special move from a distance (don't spam blinding specials point-blank)
+	if special_cd <= 0.0 and dist > 10.0 and dist < 34.0:
 		_special()
 		return
 	# 3. heavy attack
@@ -712,7 +712,7 @@ func _air_tornado() -> void:
 		vis = scene.instantiate()
 		vis.position = Vector3.ZERO
 		Fx.recenter_visual(vis)
-		vis.scale = Vector3.ONE * 1.4
+		vis.scale = Vector3.ONE * 0.72
 	var aim := _flat_dir_to_player()
 	var pos := global_position + aim * 5.0
 	Zone.create(get_parent(), pos, self, AIR, {

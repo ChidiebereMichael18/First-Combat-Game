@@ -89,6 +89,7 @@ var flipping := false            # the double-jump flip is playing
 var flip_busy := false           # fallback flip is playing
 var deflect_t := 0.0             # perfect-guard deflect window
 var flow := 0.0                  # 0..100 Avatar Flow / Chi meter (press E at 100%)
+var combo_buffered := false      # buffers next click during an attack for snappy combos
 var _surf_spike_t := 0.0
 var _hud_cd_slots: Array = []    # cooldown pills on HUD
 var _hud_el_badge: PanelContainer = null
@@ -96,6 +97,8 @@ var _hud_toast: Label = null
 var _hud_hp_fill: StyleBoxFlat = null
 var _hud_flow_bar: ProgressBar = null
 var _hud_flow_label: Label = null
+var _hud_crosshair: Panel = null
+var _hud_cross_style: StyleBoxFlat = null
 var current_anim := ""
 var floor_y := 0.0               # height of the ground you last stood on
 var kill_set := false
@@ -161,6 +164,7 @@ func _ready() -> void:
 	add_to_group("fighters")
 	set_meta("team", 0)
 	_check_assets()
+	_apply_selected_character()
 	_ensure_bone_markers()
 	Fx.setup(element_scenes, defense_scenes)
 	anim.animation_finished.connect(_on_anim_finished)
@@ -194,6 +198,31 @@ func _ready() -> void:
 	spring.add_excluded_object(get_rid())
 	spring.spring_length = cam_min_dist
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _apply_selected_character() -> void:
+	var idx := clampi(GameState.player_character, 0, GameState.CHARACTERS.size() - 1)
+	if idx == 0:
+		return
+	var path := str(GameState.CHARACTERS[idx]["path"])
+	if not ResourceLoader.exists(path):
+		return
+	var ps: PackedScene = load(path)
+	if ps == null:
+		return
+	var old_char := model.get_node_or_null("Character")
+	if old_char != null:
+		model.remove_child(old_char)
+		old_char.queue_free()
+	var new_char := ps.instantiate() as Node3D
+	if new_char == null:
+		return
+	new_char.name = "Character"
+	model.add_child(new_char)
+	anim.root_node = anim.get_path_to(new_char)
+	hand = null
+	hand_l = null
+	foot = null
 
 
 func _ensure_bone_markers() -> void:
@@ -288,6 +317,23 @@ func _build_hud() -> void:
 	_hud_toast.add_theme_constant_override("outline_size", 5)
 	_hud_toast.modulate.a = 0.0
 	$HUD.add_child(_hud_toast)
+
+	# Crisp Flowbound-style center aiming crosshair
+	var ch_center := CenterContainer.new()
+	ch_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ch_center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	$HUD.add_child(ch_center)
+
+	_hud_crosshair = Panel.new()
+	_hud_crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud_crosshair.custom_minimum_size = Vector2(14, 14)
+	_hud_cross_style = StyleBoxFlat.new()
+	_hud_cross_style.bg_color = Color(1, 1, 1, 0.0)
+	_hud_cross_style.border_color = Color(1, 1, 1, 0.85)
+	_hud_cross_style.set_border_width_all(2)
+	_hud_cross_style.set_corner_radius_all(7)
+	_hud_crosshair.add_theme_stylebox_override("panel", _hud_cross_style)
+	ch_center.add_child(_hud_crosshair)
 
 	# Bottom-center ability cooldown bar
 	var bar_holder := CenterContainer.new()
@@ -565,6 +611,10 @@ func add_shake(amount: float) -> void:
 func on_hit_landed(dmg: float) -> void:
 	add_shake(clampf(dmg * 0.01, 0.03, 0.18))
 	flow = minf(100.0, flow + 12.0)
+	if _hud_cross_style != null and _hud_crosshair != null:
+		_hud_cross_style.border_color = Color(1.0, 0.92, 0.35, 1.0)
+		var tw := _hud_crosshair.create_tween()
+		tw.tween_property(_hud_cross_style, "border_color", Color(1.0, 1.0, 1.0, 0.85), 0.18)
 
 
 func _physics_process(delta: float) -> void:
@@ -647,6 +697,9 @@ func _update_camera_follow(delta: float) -> void:
 		var sep := global_position.distance_to(e.global_position)
 		dist = clampf(cam_min_dist + sep * 0.25, cam_min_dist, cam_max_dist)
 	spring.spring_length = lerpf(spring.spring_length, dist, 1.0 - exp(-5.0 * delta))
+	# Dynamic FOV boost when surfing, dodging, or flying for crisp Flowbound speed feel
+	var target_fov := 86.0 if gliding else (82.0 if dodge_t > 0.0 else (79.0 if _lifted() else 74.0))
+	cam.fov = lerpf(cam.fov, target_fov, 1.0 - exp(-9.0 * delta))
 
 
 # ---------- Physics ----------
@@ -733,13 +786,15 @@ func _move(delta: float) -> void:
 		accel = 14.0
 	elif _lifted():
 		spd = speed * 0.8
+	elif busy:
+		spd = speed * 0.62
 	velocity.x = move_toward(velocity.x, dir.x * spd, accel * delta)
 	velocity.z = move_toward(velocity.z, dir.z * spd, accel * delta)
 
 	if not flip_busy:
-		if guarding:
-			_face(_aim_direction(), 14.0, delta)
-		elif not busy:
+		if guarding or busy:
+			_face(_aim_direction(), 13.0, delta)
+		else:
 			if gliding or (moving and not face_mouse_always):
 				_face(dir, 7.0 if gliding else 16.0, delta)
 			else:
@@ -1089,6 +1144,8 @@ func _attack() -> void:
 		_air_shot()
 		return
 	if busy or light_cd > 0.0:
+		if in_combo:
+			combo_buffered = true
 		return
 	if Time.get_ticks_msec() - last_step_end_ms > combo_reset * 1000.0:
 		combo_index = 0
@@ -1126,9 +1183,20 @@ func _combo_step() -> void:
 	if use_water_fx:
 		_water_hands(false)
 	if not finished:
+		combo_buffered = false
 		return
 	in_combo = false
 	last_step_end_ms = Time.get_ticks_msec()
+	if combo_buffered and not dead and not down and not guarding and frozen <= 0.0:
+		combo_buffered = false
+		_combo_step()
+	if combo_buffered and not dead and not down and not guarding and frozen <= 0.0:
+		combo_buffered = false
+		light_cd = 0.0
+		_combo_step()
+	if combo_buffered and not dead and not down and not guarding and not gliding and frozen <= 0.0:
+		combo_buffered = false
+		_combo_step()
 
 
 func _step_hit(step: Dictionary, is_last: bool) -> void:
@@ -1155,6 +1223,7 @@ func _step_hit(step: Dictionary, is_last: bool) -> void:
 func _cancel_combo() -> void:
 	in_combo = false
 	in_move = false
+	combo_buffered = false
 	combo_index = 0
 	move_id += 1
 
@@ -1395,7 +1464,7 @@ func _air_tornado() -> void:
 		vis = scene.instantiate()
 		vis.position = Vector3.ZERO
 		Fx.recenter_visual(vis)
-		vis.scale = Vector3.ONE * 1.25
+		vis.scale = Vector3.ONE * 0.72
 	var aim := _aim_direction()
 	var pos := global_position + aim * 5.0
 	pos.y = floor_y
@@ -1691,18 +1760,17 @@ func _update_animation() -> void:
 
 	jumping = false
 	var horizontal := Vector2(velocity.x, velocity.z).length()
-	if horizontal > 0.5:
+	if horizontal > 0.45:
 		var run_clip := _clip(["run", "walk"])
-		var run_spd := clampf(horizontal / maxf(speed, 0.1), 0.85, 1.45)
+		var run_spd := clampf(horizontal / maxf(speed, 0.1), 0.9, 1.35)
 		if run_clip != "" and (run_clip != current_anim or not anim.is_playing()):
 			current_anim = run_clip
-			anim.speed_scale = 1.0
-			anim.play(run_clip, 0.1, run_spd)
+			anim.play(run_clip, 0.12, run_spd)
 		elif run_clip == current_anim:
-			anim.speed_scale = 1.0
-			anim.play(run_clip, -1.0, run_spd)
+			anim.speed_scale = run_spd
 	else:
-		_play("idle", 0.12, 0.0, 1.0)
+		anim.speed_scale = 1.0
+		_play("idle", 0.14, 0.0, 1.0)
 
 
 func _start_flip() -> void:
