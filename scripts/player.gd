@@ -117,7 +117,7 @@ var wall_cd := 0.0
 var light_cd := 0.0
 var heavy_cd := 0.0
 var air_shot_cd := 0.0
-var fire_toggle := false         # fire special alternates between stream and rocket
+var fire_special_idx := 0        # fire special cycles: 0 Lightning, 1 Stream, 2 Rocket
 var knock := Vector3.ZERO        # push from hits, fades out by itself
 var inv := 0.0                   # invulnerable time left (dodge)
 var dodge_cd := 0.0
@@ -514,6 +514,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				KEY_4: _set_element(FIRE)
 				KEY_H: _heavy()
 				KEY_K: _special()
+				KEY_G: _fire_lightning_direct()
 				KEY_E: _flow_burst()
 				KEY_F: _guard_start()
 				KEY_Q: _dodge()
@@ -1136,13 +1137,17 @@ func _step_hit(step: Dictionary, is_last: bool) -> void:
 	var pat: String = st["pat"]
 	Bend.pattern(pat, _smart_aim(origin), origin, global_position + Vector3(0, 1.2, 0),
 		float(step["dmg"]), float(step["size"]), step_variant, st["extra"], _shoot)
-	# Anime-style crescent slash arc on sweeping kicks, uppercuts & ring attacks
+	# Anime-style crescent slash arc on sweeping kicks, uppercuts, air attacks & ring attacks
 	var clip_name := str(step["clip"])
-	if clip_name in ["kick", "uppercut", "waterBend"] or pat == "ring":
+	if element == AIR and pat == "ring":
+		Fx.air_cyclone_burst(get_parent(), global_position, model.rotation.y)
+	elif element == AIR or clip_name in ["kick", "uppercut", "waterBend"] or pat == "ring":
 		var tilt := 18.0 if clip_name == "kick" else (-28.0 if clip_name == "uppercut" else 10.0)
 		Fx.slash_arc(get_parent(), global_position + Vector3(0, 1.05, 0), model.rotation.y, element, tilt, 1.55 if pat == "ring" else 1.35)
 	if element == EARTH and pat == "ring":
 		Fx.earth_spike_ring(get_parent(), Vector3(global_position.x, floor_y, global_position.z), 10, 3.2)
+	elif element == FIRE and pat == "ring":
+		Fx.fire_nova_ring(get_parent(), Vector3(global_position.x, floor_y, global_position.z), 4.4)
 	if is_last:
 		light_cd = light_cooldown
 
@@ -1171,7 +1176,14 @@ func _heavy() -> void:
 
 func _heavy_hit() -> void:
 	var origin := hand.global_position
-	_shoot(_smart_aim(origin), origin, float(Bend.HEAVY["dmg"]), float(Bend.HEAVY["size"]), 0, Bend.HEAVY_STYLE[element])
+	var aim := _smart_aim(origin)
+	_shoot(aim, origin, float(Bend.HEAVY["dmg"]), float(Bend.HEAVY["size"]), 0, Bend.HEAVY_STYLE[element])
+	if element == EARTH and is_on_floor():
+		Fx.earth_wave_line(get_parent(), Vector3(global_position.x, floor_y, global_position.z), aim, self, 6, 2.5)
+	elif element == WATER and is_on_floor():
+		Fx.ice_wave_line(get_parent(), Vector3(global_position.x, floor_y, global_position.z), aim, self, 6, 2.4)
+	elif element == AIR:
+		Fx.air_cyclone_burst(get_parent(), global_position, model.rotation.y)
 	add_shake(0.18)
 
 
@@ -1332,8 +1344,11 @@ func _special() -> void:
 			_earth_stone_crush()
 		FIRE:
 			special_cd = 6.0
-			fire_toggle = not fire_toggle
-			if fire_toggle:
+			var mode := fire_special_idx % 3
+			fire_special_idx += 1
+			if mode == 0:
+				_cast_lightning()
+			elif mode == 1:
 				var events := []
 				var n := 6
 				for i in n:
@@ -1343,6 +1358,34 @@ func _special() -> void:
 				_run_move("cast2", cast_start, cast_end, events)
 			else:
 				_run_move("cast2", cast_start, cast_end, [[volley_time, _fire_rocket]])
+
+
+func _fire_lightning_direct() -> void:
+	if element != FIRE or busy or dead or down or guarding or flipping or frozen > 0.0 or _lifted() or special_cd > 0.0:
+		return
+	_stop_glide()
+	special_cd = 6.5
+	var aim := _aim_direction()
+	model.rotation.y = atan2(aim.x, aim.z)
+	_cast_lightning()
+
+
+func _cast_lightning() -> void:
+	Fx.lightning_charge(model, maxf(volley_time - cast_start, 0.5))
+	_show_toast("LIGHTNING!", Color(0.55, 0.90, 1.0))
+	_run_move("cast2", cast_start, cast_end, [[volley_time, _fire_lightning_strike]], 1.15)
+
+
+func _fire_lightning_strike() -> void:
+	var origin := hand.global_position
+	var e := _nearest_enemy()
+	var end_pos: Vector3
+	if e != null and global_position.distance_to(e.global_position) <= 40.0:
+		end_pos = e.global_position + Vector3(0.0, 1.1, 0.0)
+	else:
+		end_pos = origin + _smart_aim(origin) * 34.0
+	Fx.lightning_bolt(get_parent(), origin, end_pos, self, 34.0)
+	add_shake(0.28)
 
 
 func _air_tornado() -> void:

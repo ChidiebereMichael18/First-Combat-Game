@@ -84,7 +84,7 @@ var strafe_t := 2.0
 var dash_t := 0.0
 var dash_vec := Vector3.ZERO
 var knock := Vector3.ZERO  # push from hits, fades out by itself
-var fire_toggle := false
+var fire_special_idx := 0
 var spawn_pos := Vector3.ZERO
 var kill_set := false
 var kill_y := -1000.0      # below this height he is dead
@@ -662,8 +662,12 @@ func _special() -> void:
 		EARTH:
 			await _earth_combo()
 		FIRE:
-			fire_toggle = not fire_toggle
-			if fire_toggle:
+			var fmode := fire_special_idx % 3
+			fire_special_idx += 1
+			if fmode == 0:
+				Fx.lightning_charge(model, maxf(VOLLEY_TIME - CAST_START, 0.5))
+				await _run_move("cast2", CAST_START, CAST_END, [[VOLLEY_TIME, _fire_lightning]], 1.1)
+			elif fmode == 1:
 				var events := []
 				var n := 8
 				for i in n:
@@ -689,6 +693,14 @@ func _fire_rocket() -> void:
 	var origin := _hand_pos()
 	_shoot(_aimed(origin), origin, 1.0, 2.4, 0,
 		{"speed": 40.0, "damage": 26.0, "knockback": 4.5, "explode": 5.0, "knockdown": true})
+
+
+func _fire_lightning() -> void:
+	if not _target_ok() or dead:
+		return
+	var origin := _hand_pos()
+	var end_pos: Vector3 = player.global_position + Vector3(0.0, 1.0, 0.0)
+	Fx.lightning_bolt(get_parent(), origin, end_pos, self, 24.0 * float(DIFF[difficulty]["dmg"]))
 
 
 func _air_tornado() -> void:

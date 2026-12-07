@@ -13,7 +13,7 @@ const CHAPTERS := [
 		"subtitle": "Harbor Pro-Bending Plaza",
 		"intro": "Republic City is under lockdown. Rogue benders and guards have seized the Harbor Plaza.\nClear out the guards and defeat Commander Tarlokk!",
 		"boss_intro": "COMMANDER TARLOKK steps onto the plaza!\n\"You think you can challenge the Republic City task force? Show me your bending!\"",
-		"victory": "Republic City Plaza is free! Next destination: the towering walls of Ba Sing Se.",
+		"victory": "Republic City Plaza is free! Next destination: the frozen walls of the Northern Water Tribe.",
 		"floor_color": Color(0.36, 0.38, 0.42),
 		"trim_color": Color(0.18, 0.42, 0.72),
 		"wall_color": Color(0.28, 0.33, 0.40),
@@ -24,8 +24,25 @@ const CHAPTERS := [
 		"boss": {"name": "Commander Tarlokk", "element": 1, "hp": 260.0, "diff": 1, "scale": 1.12, "model": 0},
 	},
 	{
+		"id": "water_tribe",
+		"title": "CHAPTER 2: NORTHERN WATER TRIBE",
+		"subtitle": "Glacier Ice Palace & Spirit Oasis",
+		"intro": "You have reached the frozen citadel of the Northern Water Tribe.\nMaster Waterbenders guard the Spirit Oasis—defeat the sentinels and face Chief Unalaq!",
+		"boss_intro": "CHIEF UNALAQ rises above the ice courtyard!\n\"The spirits choose who is worthy. Show me if your bending can withstand the tide!\"",
+		"victory": "The Northern Water Tribe honors your strength! Next destination: the towering walls of Ba Sing Se.",
+		"floor_color": Color(0.76, 0.86, 0.94),
+		"trim_color": Color(0.18, 0.56, 0.88),
+		"wall_color": Color(0.54, 0.76, 0.90),
+		"guards": [
+			{"name": "Ice Wall Sentinel", "element": 1, "hp": 130.0, "diff": 1, "model": 0},
+			{"name": "Glacier Waterbender", "element": 1, "hp": 130.0, "diff": 1, "model": 1},
+			{"name": "Northern Striker", "element": 0, "hp": 120.0, "diff": 1, "model": 0},
+		],
+		"boss": {"name": "Chief Unalaq", "element": 1, "hp": 300.0, "diff": 1, "scale": 1.14, "model": 1},
+	},
+	{
 		"id": "ba_sing_se",
-		"title": "CHAPTER 2: BA SING SE",
+		"title": "CHAPTER 3: BA SING SE",
 		"subtitle": "Earth Kingdom Outer Wall & Palace Courtyard",
 		"intro": "You have arrived at the impenetrable walls of Ba Sing Se.\nDai Li guards block the road to the palace—break through their Earthbending defense!",
 		"boss_intro": "GENERAL FONG shatters the courtyard tiles!\n\"No outsider passes the walls of Ba Sing Se without facing the Earth Kingdom's finest!\"",
@@ -38,15 +55,15 @@ const CHAPTERS := [
 			{"name": "Earth Wall Guard", "element": 2, "hp": 135.0, "diff": 1, "model": 1},
 			{"name": "Palace Sentinel", "element": 0, "hp": 125.0, "diff": 1, "model": 0},
 		],
-		"boss": {"name": "General Fong", "element": 2, "hp": 320.0, "diff": 1, "scale": 1.15, "model": 1},
+		"boss": {"name": "General Fong", "element": 2, "hp": 340.0, "diff": 1, "scale": 1.15, "model": 1},
 	},
 	{
 		"id": "fire_nation",
-		"title": "CHAPTER 3: FIRE NATION CAPITAL",
+		"title": "CHAPTER 4: FIRE NATION CAPITAL",
 		"subtitle": "Royal Agni Kai Courtyard",
 		"intro": "You have entered the Fire Nation Capital.\nImperial Firebending Guards surround the Royal Plaza—survive the ambush to challenge the Fire Lord!",
 		"boss_intro": "THE FIRE LORD descends the obsidian steps!\n\"An Agni Kai it shall be. Let the flames decide who rules the Four Nations!\"",
-		"victory": "VICTORY! You have mastered the elements and brought balance across Republic City, Ba Sing Se, and the Fire Nation!",
+		"victory": "VICTORY! You have mastered the elements across Republic City, the Northern Water Tribe, Ba Sing Se, and the Fire Nation!",
 		"floor_color": Color(0.22, 0.19, 0.20),
 		"trim_color": Color(0.78, 0.16, 0.12),
 		"wall_color": Color(0.26, 0.14, 0.14),
@@ -317,6 +334,8 @@ func _build_environment(ch: Dictionary) -> void:
 	var cid := str(ch["id"])
 	if cid == "republic_city":
 		_build_republic_city(wall_mat, trim_mat)
+	elif cid == "water_tribe":
+		_build_water_tribe(wall_mat, trim_mat)
 	elif cid == "ba_sing_se":
 		_build_ba_sing_se(wall_mat, trim_mat)
 	else:
@@ -545,6 +564,48 @@ func _build_republic_city(wall_mat: Material, trim_mat: Material) -> void:
 			var b := JapaneseTheme._make_nation_banner(1 if sx < 0 else 0)
 			add_child(b)
 			b.position = Vector3(sx, 0.0, sz)
+
+
+func _build_water_tribe(_wall_mat: Material, trim_mat: Material) -> void:
+	# Northern Water Tribe sculpted ice palace arches, glacier spires & Spirit Oasis pillars
+	var ice := StandardMaterial3D.new()
+	ice.albedo_color = Color(0.68, 0.90, 1.0, 0.82)
+	ice.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ice.roughness = 0.08
+	ice.emission_enabled = true
+	ice.emission = Color(0.24, 0.58, 0.92)
+	ice.emission_energy_multiplier = 0.22
+
+	# Grand glacier ice spires along the north side
+	for x in [-26.0, -14.0, 0.0, 14.0, 26.0]:
+		var spire := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.4
+		cm.bottom_radius = 4.2
+		cm.height = 18.0 if absf(x) < 1.0 else 13.0
+		cm.radial_segments = 6
+		spire.mesh = cm
+		spire.material_override = ice
+		spire.position = Vector3(x, cm.height * 0.5, -34.0)
+		add_child(spire)
+
+	# Glowing ice bridge arch & Water Tribe banners
+	var arch := MeshInstance3D.new()
+	var am := BoxMesh.new()
+	am.size = Vector3(18.0, 1.6, 3.0)
+	arch.mesh = am
+	arch.material_override = trim_mat
+	arch.position = Vector3(0.0, 11.5, -34.0)
+	add_child(arch)
+
+	for sx in [-20.0, 20.0]:
+		for sz in [-16.0, 0.0, 16.0]:
+			var l := JapaneseTheme._make_stone_lantern()
+			add_child(l)
+			l.position = Vector3(sx, 0.0, sz)
+		var b := JapaneseTheme._make_nation_banner(1)
+		add_child(b)
+		b.position = Vector3(sx * 0.85, 0.0, -24.0)
 
 
 func _build_ba_sing_se(wall_mat: Material, trim_mat: Material) -> void:

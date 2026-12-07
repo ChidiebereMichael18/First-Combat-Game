@@ -12,10 +12,18 @@ const ARENAS := [
 	{"name": "Arena 3", "path": "res://scenes/arena3.tscn"},
 ]
 
+const CHARACTERS := [
+	{"name": "Monk (Ch24)", "path": "res://assets/models/Ch24_nonPBR.fbx"},
+	{"name": "Kachujin", "path": "res://assets/characters/Kachujin G Rosales.fbx"},
+	{"name": "Exo Guard", "path": "res://assets/characters/exo_red.fbx"},
+	{"name": "Bender (Ch48)", "path": "res://assets/characters/Ch48_nonPBR.fbx"},
+]
+
 var arena_index := 0
-var story_chapter := 0      # 0 Republic City, 1 Ba Sing Se, 2 Fire Nation
+var story_chapter := 0      # 0 Republic City, 1 Northern Water Tribe, 2 Ba Sing Se, 3 Fire Nation
 var team_size := 1          # fighters per side, 1 to 4
 var player_element := 3     # 0 air, 1 water, 2 earth, 3 fire
+var player_character := 0   # index into CHARACTERS
 var difficulty := 1         # 0 easy, 1 normal, 2 hard
 var master_volume := 0.8
 var sfx_volume := 0.85
@@ -86,6 +94,7 @@ func save_settings() -> void:
 	cf.set_value("settings", "music_volume", music_volume)
 	cf.set_value("settings", "quality", quality)
 	cf.set_value("choices", "player_element", player_element)
+	cf.set_value("choices", "player_character", player_character)
 	cf.set_value("choices", "difficulty", difficulty)
 	cf.set_value("settings", "touch_mode", touch_mode)
 	cf.save("user://settings.cfg")
@@ -100,5 +109,6 @@ func load_settings() -> void:
 	music_volume = cf.get_value("settings", "music_volume", music_volume)
 	quality = cf.get_value("settings", "quality", quality)
 	player_element = cf.get_value("choices", "player_element", player_element)
+	player_character = cf.get_value("choices", "player_character", player_character)
 	difficulty = cf.get_value("choices", "difficulty", difficulty)
 	touch_mode = cf.get_value("settings", "touch_mode", touch_mode)

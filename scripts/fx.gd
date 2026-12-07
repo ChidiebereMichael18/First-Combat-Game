@@ -500,21 +500,38 @@ static func to_ice(root: Node3D) -> void:
 			continue
 		if n is Node3D:
 			n.visible = false
-	var m := MeshInstance3D.new()
-	var c := CylinderMesh.new()
-	c.top_radius = 0.0
-	c.bottom_radius = 0.2
-	c.height = 1.3
-	c.radial_segments = 5
-	c.rings = 1
-	m.mesh = c
-	m.rotation_degrees = Vector3(-90, 0, 0)
+	var mat := _ice_crystal_mat()
+	# Main razor-sharp crystalline ice lance + twin angled side shards
+	for spec in [
+		[Vector3.ZERO, 0.22, 1.55, Vector3(-90.0, 0.0, 0.0)],
+		[Vector3(0.14, 0.0, 0.28), 0.11, 0.85, Vector3(-86.0, 8.0, 0.0)],
+		[Vector3(-0.14, 0.0, 0.28), 0.11, 0.85, Vector3(-86.0, -8.0, 0.0)],
+	]:
+		var m := MeshInstance3D.new()
+		var c := CylinderMesh.new()
+		c.top_radius = 0.0
+		c.bottom_radius = float(spec[1])
+		c.height = float(spec[2])
+		c.radial_segments = 6
+		c.rings = 1
+		m.mesh = c
+		m.position = spec[0]
+		m.rotation_degrees = spec[3]
+		m.material_override = mat
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(m)
+
+
+static func _ice_crystal_mat() -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.7, 0.9, 1.0, 0.65)
+	mat.albedo_color = Color(0.66, 0.92, 1.0, 0.82)
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.roughness = 0.1
-	m.material_override = mat
-	root.add_child(m)
+	mat.roughness = 0.06
+	mat.metallic = 0.12
+	mat.emission_enabled = true
+	mat.emission = Color(0.32, 0.78, 1.0)
+	mat.emission_energy_multiplier = 0.55
+	return mat
 
 
 static func recolor_fire(root: Node, a: Color, b: Color) -> void:
@@ -796,23 +813,23 @@ static func _shatter_ice(m: Node3D) -> void:
 
 static func ice_spikes() -> Node3D:
 	var vis := Node3D.new()
-	var mat := _ice_mat()
-	for i in 5:
-		var a := TAU * float(i) / 5.0 + randf_range(-0.2, 0.2)
-		var r := 0.0 if i == 0 else randf_range(0.8, 1.3)
-		var h := 2.6 if i == 0 else randf_range(1.3, 2.2)
+	var mat := _ice_crystal_mat()
+	for i in 9:
+		var a := TAU * float(i) / 9.0 + randf_range(-0.18, 0.18)
+		var r := 0.0 if i == 0 else randf_range(0.75, 1.55)
+		var h := 3.4 if i == 0 else randf_range(1.6, 2.8)
 		var c := CylinderMesh.new()
 		c.top_radius = 0.0
-		c.bottom_radius = randf_range(0.22, 0.35)
+		c.bottom_radius = randf_range(0.24, 0.42)
 		c.height = h
-		c.radial_segments = 5
+		c.radial_segments = 6
 		c.rings = 1
 		var m := MeshInstance3D.new()
 		m.mesh = c
 		m.material_override = mat
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		m.position = Vector3(cos(a) * r, h * 0.5, sin(a) * r)
-		m.rotation = Vector3(randf_range(-0.15, 0.15), randf() * TAU, randf_range(-0.15, 0.15))
+		m.position = Vector3(cos(a) * r, h * 0.48, sin(a) * r)
+		m.rotation = Vector3(randf_range(-0.22, 0.22), randf() * TAU, randf_range(-0.22, 0.22))
 		vis.add_child(m)
 	return vis
 
@@ -943,34 +960,45 @@ static func slash_arc(parent: Node, pos: Vector3, yaw: float, element: int, tilt
 	tw.chain().tween_callback(holder.queue_free)
 
 
+static func _spawn_real_rock(width: float, height_mult: float) -> Node3D:
+	if rock_scenes.size() > 0:
+		var r := make_rock(rock_scenes[randi() % rock_scenes.size()], width, height_mult)
+		return r
+	# Fallback faceted boulder if no rock scenes are loaded
+	var m := MeshInstance3D.new()
+	var b := BoxMesh.new()
+	b.size = Vector3(width * 0.85, width * height_mult, width * 0.72)
+	m.mesh = b
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.50, 0.44, 0.36)
+	mat.roughness = 0.94
+	m.material_override = mat
+	m.position.y = b.size.y * 0.5
+	var holder := Node3D.new()
+	holder.add_child(m)
+	return holder
+
+
 static func earth_spike_ring(parent: Node, center: Vector3, count := 10, radius := 3.2) -> void:
 	if parent == null or not parent.is_inside_tree():
 		return
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.56, 0.54, 0.50)
-	mat.roughness = 0.92
 	var holder := Node3D.new()
 	parent.add_child(holder)
 	holder.global_position = center
 
 	for i in count:
 		var a := TAU * float(i) / float(count) + randf_range(-0.1, 0.1)
-		var h := randf_range(1.6, 2.7)
-		var m := MeshInstance3D.new()
-		var cyl := CylinderMesh.new()
-		cyl.top_radius = 0.04
-		cyl.bottom_radius = randf_range(0.28, 0.48)
-		cyl.height = h
-		cyl.radial_segments = 5
-		m.mesh = cyl
-		m.material_override = mat
-		m.position = Vector3(cos(a) * radius, -h * 0.5, sin(a) * radius)
-		m.rotation = Vector3(randf_range(-0.22, 0.22), randf() * TAU, randf_range(-0.22, 0.22))
-		holder.add_child(m)
-		var tw := m.create_tween()
-		tw.tween_property(m, "position:y", h * 0.42, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		var w := randf_range(0.85, 1.35)
+		var hm := randf_range(1.4, 2.2)
+		var rock := _spawn_real_rock(w, hm)
+		var h: float = float(rock.get_meta("h", w * hm))
+		rock.position = Vector3(cos(a) * radius, -h, sin(a) * radius)
+		rock.rotation = Vector3(randf_range(-0.22, 0.22), randf() * TAU, randf_range(-0.22, 0.22))
+		holder.add_child(rock)
+		var tw := rock.create_tween()
+		tw.tween_property(rock, "position:y", -0.15, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		tw.tween_interval(0.55)
-		tw.tween_property(m, "position:y", -h * 0.6, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.tween_property(rock, "position:y", -h - 0.3, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 
 	parent.get_tree().create_timer(1.05).timeout.connect(holder.queue_free)
 
@@ -978,38 +1006,33 @@ static func earth_spike_ring(parent: Node, center: Vector3, count := 10, radius 
 static func earth_surf_spike(parent: Node, pos: Vector3) -> void:
 	if parent == null or not parent.is_inside_tree():
 		return
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.60, 0.57, 0.52)
-	mat.roughness = 0.92
 	for k in 2:
-		var m := MeshInstance3D.new()
-		var h := randf_range(0.85, 1.55)
-		var cyl := CylinderMesh.new()
-		cyl.top_radius = 0.03
-		cyl.bottom_radius = randf_range(0.28, 0.45)
-		cyl.height = h
-		cyl.radial_segments = 5
-		m.mesh = cyl
-		m.material_override = mat
-		parent.add_child(m)
-		m.global_position = pos + Vector3(randf_range(-0.65, 0.65), -h * 0.45, randf_range(-0.65, 0.65))
-		m.rotation = Vector3(randf_range(-0.32, 0.32), randf() * TAU, randf_range(-0.32, 0.32))
-		var tw := m.create_tween()
-		tw.tween_property(m, "global_position:y", pos.y + h * 0.40, 0.09).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		tw.tween_interval(0.32)
-		tw.tween_property(m, "global_position:y", pos.y - h * 0.65, 0.24)
-		tw.tween_callback(m.queue_free)
+		var w := randf_range(0.75, 1.25)
+		var hm := randf_range(0.7, 1.25)
+		var rock := _spawn_real_rock(w, hm)
+		var h: float = float(rock.get_meta("h", w * hm))
+		parent.add_child(rock)
+		rock.global_position = pos + Vector3(randf_range(-0.7, 0.7), -h, randf_range(-0.7, 0.7))
+		rock.rotation = Vector3(randf_range(-0.35, 0.35), randf() * TAU, randf_range(-0.35, 0.35))
+		var tw := rock.create_tween()
+		tw.tween_property(rock, "global_position:y", pos.y - 0.18, 0.09).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_interval(0.26)
+		tw.tween_property(rock, "global_position:y", pos.y - h - 0.35, 0.22)
+		tw.tween_callback(rock.queue_free)
+	# Dust puff under the earth surf
+	var ds := SphereMesh.new()
+	ds.radius = 0.08
+	ds.height = 0.16
+	ds.material = _unshaded()
+	_cpu(parent, pos + Vector3(0.0, 0.15, 0.0), ds, 5, 0.35, 1.0, 2.4, Vector3(0.0, -4.0, 0.0), Color(0.62, 0.54, 0.42, 0.55))
 
 
-# Sequential seismic line of jagged rock pillars erupting forward out of the ground
+# Sequential seismic line of real 3D rock boulders erupting forward out of the ground
 static func earth_wave_line(parent: Node, start: Vector3, dir: Vector3, shooter: Node, steps := 6, spacing := 2.4) -> void:
 	if parent == null or not parent.is_inside_tree():
 		return
 	var flat := Vector3(dir.x, 0.0, dir.z)
 	flat = flat.normalized() if flat.length() > 0.01 else Vector3.FORWARD
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.56, 0.53, 0.48)
-	mat.roughness = 0.92
 	var tree := parent.get_tree()
 	for i in steps:
 		var delay := float(i) * 0.065
@@ -1017,23 +1040,18 @@ static func earth_wave_line(parent: Node, start: Vector3, dir: Vector3, shooter:
 		tree.create_timer(delay).timeout.connect(func():
 			if not is_instance_valid(parent) or not parent.is_inside_tree():
 				return
-			var h := lerpf(1.6, 3.2, float(i) / maxf(float(steps - 1), 1.0))
-			var col := MeshInstance3D.new()
-			var cyl := CylinderMesh.new()
-			cyl.top_radius = 0.08
-			cyl.bottom_radius = randf_range(0.45, 0.70)
-			cyl.height = h
-			cyl.radial_segments = 5
-			col.mesh = cyl
-			col.material_override = mat
-			parent.add_child(col)
-			col.global_position = Vector3(p.x, start.y - h * 0.5, p.z)
-			col.rotation = Vector3(randf_range(-0.18, 0.18), randf() * TAU, randf_range(-0.18, 0.18))
-			var tw := col.create_tween()
-			tw.tween_property(col, "global_position:y", start.y + h * 0.44, 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			var w := lerpf(1.0, 1.9, float(i) / maxf(float(steps - 1), 1.0))
+			var hm := lerpf(1.2, 1.9, float(i) / maxf(float(steps - 1), 1.0))
+			var rock := _spawn_real_rock(w, hm)
+			var h: float = float(rock.get_meta("h", w * hm))
+			parent.add_child(rock)
+			rock.global_position = Vector3(p.x, start.y - h, p.z)
+			rock.rotation = Vector3(randf_range(-0.2, 0.2), randf() * TAU, randf_range(-0.2, 0.2))
+			var tw := rock.create_tween()
+			tw.tween_property(rock, "global_position:y", start.y - 0.15, 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 			tw.tween_interval(0.55)
-			tw.tween_property(col, "global_position:y", start.y - h * 0.65, 0.28)
-			tw.tween_callback(col.queue_free)
+			tw.tween_property(rock, "global_position:y", start.y - h - 0.35, 0.28)
+			tw.tween_callback(rock.queue_free)
 			ring(parent, Vector3(p.x, start.y + 0.06, p.z), Color(0.65, 0.55, 0.42, 0.55), 1.7, 0.25)
 			explode(parent, Vector3(p.x, start.y + 0.8, p.z), 2.3, 14.0, 2, shooter, i == steps - 1)
 		)
@@ -1049,3 +1067,161 @@ static func air_cyclone_burst(parent: Node, pos: Vector3, yaw: float) -> void:
 		var tilt := -14.0 + float(layer) * 14.0
 		slash_arc(parent, pos + Vector3(0.0, y_off, 0.0), yaw + float(layer) * 2.1, 0, tilt, r)
 	ring(parent, pos + Vector3(0.0, 0.12, 0.0), Color(0.95, 0.98, 1.0, 0.72), 4.2, 0.32)
+
+
+# ---------- Fire Nova Ring (massive blazing ring around the bender) ----------
+static func fire_nova_ring(parent: Node, center: Vector3, radius := 4.4) -> void:
+	if parent == null or not parent.is_inside_tree():
+		return
+	ring(parent, center + Vector3(0.0, 0.15, 0.0), Color(1.0, 0.65, 0.15, 0.85), radius * 1.45, 0.38)
+	ring(parent, center + Vector3(0.0, 0.25, 0.0), Color(1.0, 0.92, 0.55, 0.70), radius * 1.15, 0.30)
+	for i in 12:
+		var a := TAU * float(i) / 12.0
+		var p := center + Vector3(cos(a) * radius * 0.8, 0.25, sin(a) * radius * 0.8)
+		_flames(parent, p, 0.62, false, 0.42, false)
+
+
+# ---------- Water Ice-Spike Wave (racing crystalline spikes that chill & freeze) ----------
+static func ice_wave_line(parent: Node, start: Vector3, dir: Vector3, shooter: Node, steps := 6, spacing := 2.4) -> void:
+	if parent == null or not parent.is_inside_tree():
+		return
+	var flat := Vector3(dir.x, 0.0, dir.z)
+	flat = flat.normalized() if flat.length() > 0.01 else Vector3.FORWARD
+	var mat := _ice_crystal_mat()
+	var tree := parent.get_tree()
+	for i in steps:
+		var delay := float(i) * 0.06
+		var p := start + flat * (2.0 + float(i) * spacing)
+		tree.create_timer(delay).timeout.connect(func():
+			if not is_instance_valid(parent) or not parent.is_inside_tree():
+				return
+			var h := lerpf(1.7, 3.3, float(i) / maxf(float(steps - 1), 1.0))
+			var col := MeshInstance3D.new()
+			var cyl := CylinderMesh.new()
+			cyl.top_radius = 0.0
+			cyl.bottom_radius = randf_range(0.32, 0.54)
+			cyl.height = h
+			cyl.radial_segments = 6
+			col.mesh = cyl
+			col.material_override = mat
+			col.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			parent.add_child(col)
+			col.global_position = Vector3(p.x, start.y - h * 0.5, p.z)
+			col.rotation = Vector3(randf_range(-0.22, 0.22), randf() * TAU, randf_range(-0.22, 0.22))
+			var tw := col.create_tween()
+			tw.tween_property(col, "global_position:y", start.y + h * 0.44, 0.11).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			tw.tween_interval(0.65)
+			tw.tween_property(col, "global_position:y", start.y - h * 0.65, 0.26)
+			tw.tween_callback(col.queue_free)
+			ring(parent, Vector3(p.x, start.y + 0.06, p.z), Color(0.60, 0.90, 1.0, 0.65), 1.8, 0.25)
+			explode(parent, Vector3(p.x, start.y + 0.8, p.z), 2.3, 12.0, 1, shooter, false)
+			if i == steps - 1:
+				for t in tree.get_nodes_in_group("fighters"):
+					if t != shooter and Teams.is_enemy(shooter, t) and not t.get("dead") and t is Node3D:
+						if (t as Node3D).global_position.distance_to(p) <= 2.8 and t.has_method("freeze"):
+							t.freeze(1.8)
+		)
+
+
+# ---------- Fire Lightning Special (crackling charge arcs + jagged 3D lightning bolt) ----------
+static func _build_jagged_beam(a: Vector3, b: Vector3, jitter: float, segs: int, thickness: float, col: Color) -> MeshInstance3D:
+	var pts: Array[Vector3] = []
+	for i in segs + 1:
+		var u := float(i) / float(segs)
+		var p := a.lerp(b, u)
+		if i > 0 and i < segs:
+			p += Vector3(randf_range(-jitter, jitter), randf_range(-jitter, jitter), randf_range(-jitter, jitter))
+		pts.append(p)
+
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in segs:
+		var p0: Vector3 = pts[i]
+		var p1: Vector3 = pts[i + 1]
+		var seg_d := (p1 - p0).normalized()
+		var up_ref := Vector3.UP if absf(seg_d.y) < 0.9 else Vector3.RIGHT
+		var side := seg_d.cross(up_ref).normalized() * thickness
+		var up := seg_d.cross(side).normalized() * thickness
+		# Two crossed quads so the bolt looks thick from every camera angle
+		for off in [side, up]:
+			st.add_vertex(p0 - off)
+			st.add_vertex(p0 + off)
+			st.add_vertex(p1 + off)
+			st.add_vertex(p0 - off)
+			st.add_vertex(p1 + off)
+			st.add_vertex(p1 - off)
+
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = col
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
+
+
+static func lightning_charge(model: Node3D, duration := 0.75) -> void:
+	if model == null or not model.is_inside_tree():
+		return
+	var tree := model.get_tree()
+	var holder := Node3D.new()
+	model.add_child(holder)
+	var light := OmniLight3D.new()
+	light.light_color = Color(0.45, 0.82, 1.0)
+	light.light_energy = 2.4
+	light.omni_range = 6.5
+	light.position = Vector3(0.0, 1.3, 0.3)
+	holder.add_child(light)
+
+	var ticks := int(duration / 0.08)
+	for i in ticks:
+		tree.create_timer(float(i) * 0.08).timeout.connect(func():
+			if not is_instance_valid(holder) or not holder.is_inside_tree():
+				return
+			for k in 2:
+				var a := Vector3(randf_range(-0.55, 0.55), randf_range(0.5, 1.7), randf_range(-0.35, 0.55))
+				var b := Vector3(randf_range(-0.65, 0.65), randf_range(0.6, 1.8), randf_range(-0.35, 0.65))
+				var arc := _build_jagged_beam(a, b, 0.18, 5, 0.035, Color(0.55, 0.90, 1.0, 0.95))
+				holder.add_child(arc)
+				tree.create_timer(0.09).timeout.connect(arc.queue_free)
+		)
+	tree.create_timer(duration + 0.08).timeout.connect(holder.queue_free)
+
+
+static func lightning_bolt(parent: Node, start: Vector3, end: Vector3, shooter: Node, damage := 32.0) -> void:
+	if parent == null or not parent.is_inside_tree():
+		return
+	var tree := parent.get_tree()
+	var holder := Node3D.new()
+	parent.add_child(holder)
+
+	# Core white-hot bolt + outer electric blue jagged bolt + forks
+	var core := _build_jagged_beam(start, end, 0.42, 12, 0.09, Color(0.92, 0.98, 1.0, 1.0))
+	var glow := _build_jagged_beam(start, end, 0.58, 12, 0.22, Color(0.30, 0.72, 1.0, 0.72))
+	holder.add_child(glow)
+	holder.add_child(core)
+
+	for f in 2:
+		var mid := start.lerp(end, randf_range(0.35, 0.75))
+		var fork_end := mid + Vector3(randf_range(-3.5, 3.5), randf_range(-1.5, 2.5), randf_range(-3.5, 3.5))
+		holder.add_child(_build_jagged_beam(mid, fork_end, 0.35, 6, 0.05, Color(0.45, 0.84, 1.0, 0.85)))
+
+	var light := OmniLight3D.new()
+	light.light_color = Color(0.55, 0.88, 1.0)
+	light.light_energy = 5.0
+	light.omni_range = 14.0
+	holder.add_child(light)
+	light.global_position = end
+
+	ring(parent, end, Color(0.55, 0.90, 1.0, 0.95), 4.6, 0.32)
+	ring(parent, start, Color(0.75, 0.95, 1.0, 0.85), 2.4, 0.22)
+	explode(parent, end, 4.2, damage, 3, shooter, true)
+	hit_stop(tree, 0.06)
+
+	if shooter != null and shooter.has_node("/root/Audio"):
+		shooter.get_node("/root/Audio").call("hit", 3, end, true)
+
+	tree.create_timer(0.28).timeout.connect(holder.queue_free)

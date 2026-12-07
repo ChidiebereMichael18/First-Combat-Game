@@ -10,6 +10,7 @@ const DIFFICULTIES := ["Easy", "Normal", "Hard"]
 
 var screens := {}
 var el_buttons: Array = []
+var char_buttons: Array = []
 var diff_buttons: Array = []
 var quality_buttons: Array = []
 var touch_buttons: Array = []
@@ -58,7 +59,7 @@ func _show(screen_id: String) -> void:
 		screens[k].visible = (k == screen_id)
 	if screen_id == "arena":
 		_refresh_arenas()
-	if screen_id == "character":
+	if screen_id == "character" or screen_id == "story":
 		_refresh_selection()
 
 
@@ -77,11 +78,21 @@ func _build_title() -> void:
 # ---------- Story Mode ----------
 func _build_story() -> void:
 	var box := _screen("story", "STORY MODE")
-	box.add_child(UiKit.label("Travel across the Four Nations, fight guards, and defeat each Boss", 19, Color(0.85, 0.90, 0.98)))
-	box.add_child(UiKit.button("Chapter 1: Republic City\nHarbor Plaza & Commander Tarlokk", _start_story.bind(0), Color(0.18, 0.40, 0.72), Vector2(460, 82), 22))
-	box.add_child(UiKit.button("Chapter 2: Ba Sing Se\nEarth Kingdom Wall & General Fong", _start_story.bind(1), Color(0.22, 0.50, 0.28), Vector2(460, 82), 22))
-	box.add_child(UiKit.button("Chapter 3: Fire Nation Capital\nRoyal Agni Kai & Fire Lord Ozai", _start_story.bind(2), Color(0.72, 0.18, 0.14), Vector2(460, 82), 22))
-	box.add_child(UiKit.button("Back", func(): _show("title"), Color(0.25, 0.25, 0.3), Vector2(340, 56), 22))
+	box.add_child(UiKit.label("Choose your fighter and travel across the Four Nations", 19, Color(0.85, 0.90, 0.98)))
+	var crow := HBoxContainer.new()
+	crow.add_theme_constant_override("separation", 10)
+	crow.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_child(crow)
+	for i in GameState.CHARACTERS.size():
+		var cname: String = str(GameState.CHARACTERS[i]["name"])
+		var cb := UiKit.button(cname, _pick_character.bind(i), Color(0.22, 0.24, 0.34), Vector2(165, 48), 16)
+		crow.add_child(cb)
+		story_char_buttons.append(cb)
+	box.add_child(UiKit.button("Chapter 1: Republic City\nHarbor Plaza & Commander Tarlokk", _start_story.bind(0), Color(0.24, 0.36, 0.62), Vector2(460, 70), 20))
+	box.add_child(UiKit.button("Chapter 2: Northern Water Tribe\nGlacier Ice Palace & Chief Unalaq", _start_story.bind(1), Color(0.14, 0.48, 0.78), Vector2(460, 70), 20))
+	box.add_child(UiKit.button("Chapter 3: Ba Sing Se\nEarth Kingdom Wall & General Fong", _start_story.bind(2), Color(0.22, 0.50, 0.28), Vector2(460, 70), 20))
+	box.add_child(UiKit.button("Chapter 4: Fire Nation Capital\nRoyal Agni Kai & Fire Lord Ozai", _start_story.bind(3), Color(0.72, 0.18, 0.14), Vector2(460, 70), 20))
+	box.add_child(UiKit.button("Back", func(): _show("title"), Color(0.25, 0.25, 0.3), Vector2(340, 48), 20))
 
 
 func _start_story(chapter: int) -> void:
@@ -139,10 +150,20 @@ func _build_character() -> void:
 	box.add_child(row)
 	for i in ELEMENTS.size():
 		var e: Dictionary = ELEMENTS[i]
-		var b := UiKit.button("%s\n%s" % [e["name"], e["desc"]], _pick_element.bind(i), e["color"], Vector2(200, 150), 22)
+		var b := UiKit.button("%s\n%s" % [e["name"], e["desc"]], _pick_element.bind(i), e["color"], Vector2(200, 120), 20)
 		row.add_child(b)
 		el_buttons.append(b)
-	box.add_child(UiKit.label("Difficulty", 24))
+	box.add_child(UiKit.label("Character", 22))
+	var crow := HBoxContainer.new()
+	crow.add_theme_constant_override("separation", 10)
+	crow.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_child(crow)
+	for i in GameState.CHARACTERS.size():
+		var c: Dictionary = GameState.CHARACTERS[i]
+		var cb := UiKit.button(str(c["name"]), _pick_character.bind(i), Color(0.18, 0.22, 0.32), Vector2(180, 50), 18)
+		crow.add_child(cb)
+		char_buttons.append(cb)
+	box.add_child(UiKit.label("Difficulty", 22))
 	var drow := HBoxContainer.new()
 	drow.add_theme_constant_override("separation", 12)
 	drow.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -160,6 +181,11 @@ func _pick_element(i: int) -> void:
 	_refresh_selection()
 
 
+func _pick_character(i: int) -> void:
+	GameState.player_character = i
+	_refresh_selection()
+
+
 func _pick_difficulty(i: int) -> void:
 	GameState.difficulty = i
 	_refresh_selection()
@@ -168,6 +194,8 @@ func _pick_difficulty(i: int) -> void:
 func _refresh_selection() -> void:
 	for i in el_buttons.size():
 		el_buttons[i].modulate = Color(1, 1, 1) if i == GameState.player_element else Color(0.55, 0.55, 0.6)
+	for i in char_buttons.size():
+		char_buttons[i].modulate = Color(1, 1, 1) if i == GameState.player_character else Color(0.55, 0.55, 0.6)
 	for i in diff_buttons.size():
 		diff_buttons[i].modulate = Color(1, 1, 1) if i == GameState.difficulty else Color(0.55, 0.55, 0.6)
 
