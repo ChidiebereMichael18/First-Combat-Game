@@ -18,3 +18,5 @@ res://scripts/ice.gdshader
 res://scripts/air_blast.gdshader
 res://scripts/water_orb.gdshader
 res://scripts/water_stream.gdshader
+res://scenes/fireball.tscn
+res://scripts/fire_wall.gd

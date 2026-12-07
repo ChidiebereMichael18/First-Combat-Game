@@ -793,9 +793,9 @@ func _move(delta: float) -> void:
 		spd = slide_speed
 		accel = 14.0
 	elif _lifted():
-		spd = speed * 0.8
-	elif busy:
-		spd = speed * 0.62
+		spd = speed * 0.85
+	elif busy and element != AIR:
+		spd = speed * 0.72   # Airbenders move at 100% full speed while attacking!
 	velocity.x = move_toward(velocity.x, dir.x * spd, accel * delta)
 	velocity.z = move_toward(velocity.z, dir.z * spd, accel * delta)
 

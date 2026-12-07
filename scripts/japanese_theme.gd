@@ -514,72 +514,13 @@ static func _make_nation_banner(element: int) -> Node3D:
 	return b
 
 
-# ---------- Avatar / Elemental Character Styling ----------
-static func style_fighter(fighter: Node3D, element: int) -> void:
+# ---------- Character Styling (Clean — no unnecessary glowing rings or body overlays!) ----------
+static func style_fighter(fighter: Node3D, _element: int) -> void:
 	if fighter == null or not is_instance_valid(fighter):
 		return
-	var el := clampi(element, 0, NATION_PRIMARY.size() - 1)
-	var primary: Color = NATION_PRIMARY[el]
-	var accent: Color = NATION_ACCENT[el]
-
-	# Remove old elemental styling if switching elements
 	var old := fighter.get_node_or_null("ElementalAura")
 	if old != null:
 		old.queue_free()
-
-	var aura := Node3D.new()
-	aura.name = "ElementalAura"
-	fighter.add_child(aura)
-
-	# Glowing elemental chi ring around waist/feet
-	var ring := MeshInstance3D.new()
-	var tor := TorusMesh.new()
-	tor.inner_radius = 0.44
-	tor.outer_radius = 0.50
-	ring.mesh = tor
-	var rmat := StandardMaterial3D.new()
-	rmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	rmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	rmat.albedo_color = Color(accent.r, accent.g, accent.b, 0.55)
-	ring.material_override = rmat
-	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	ring.position = Vector3(0.0, 0.12, 0.0)
-	aura.add_child(ring)
-
-	# Subtle rising elemental chi motes around the bender
-	var motes := CPUParticles3D.new()
-	motes.amount = 14
-	motes.lifetime = 1.3
-	motes.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
-	motes.emission_ring_radius = 0.52
-	motes.emission_ring_inner_radius = 0.35
-	motes.emission_ring_height = 0.25
-	motes.direction = Vector3.UP
-	motes.spread = 18.0
-	motes.gravity = Vector3(0.0, 0.35, 0.0)
-	motes.initial_velocity_min = 0.4
-	motes.initial_velocity_max = 1.0
-	var sp := SphereMesh.new()
-	sp.radius = 0.035
-	sp.height = 0.07
-	var smat := StandardMaterial3D.new()
-	smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	smat.vertex_color_use_as_albedo = true
-	sp.material = smat
-	motes.mesh = sp
-	var g := Gradient.new()
-	g.offsets = PackedFloat32Array([0.0, 0.3, 1.0])
-	g.colors = PackedColorArray([
-		Color(primary.r, primary.g, primary.b, 0.0),
-		Color(accent.r, accent.g, accent.b, 0.72),
-		Color(primary.r, primary.g, primary.b, 0.0),
-	])
-	motes.color_ramp = g
-	motes.position = Vector3(0.0, 0.2, 0.0)
-	aura.add_child(motes)
-
-	# Keep original character skin & clothing colors untouched (no full-body tint overlay)
 	var model_node := fighter.get_node_or_null("Model")
 	if model_node != null:
 		for m in model_node.find_children("*", "MeshInstance3D", true, false):

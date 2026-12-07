@@ -1253,6 +1253,27 @@ static func _metal_mat() -> StandardMaterial3D:
 	return mat
 
 
+static func _build_steel_blade_mesh(length := 1.45, width := 0.22, thick := 0.06) -> ArrayMesh:
+	# Sculpted pointed steel blade / dagger (diamond cross-section tapering to razor tip & tail)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var tip := Vector3(0.0, 0.0, -length * 0.65)
+	var tail := Vector3(0.0, 0.0, length * 0.35)
+	var l := Vector3(-width, 0.0, 0.0)
+	var r := Vector3(width, 0.0, 0.0)
+	var u := Vector3(0.0, thick, 0.0)
+	var d := Vector3(0.0, -thick, 0.0)
+	for tri in [
+		[tip, u, r], [tip, r, d], [tip, d, l], [tip, l, u],
+		[tail, r, u], [tail, d, r], [tail, l, d], [tail, u, l],
+	]:
+		st.add_vertex(tri[0])
+		st.add_vertex(tri[1])
+		st.add_vertex(tri[2])
+	st.generate_normals()
+	return st.commit()
+
+
 static func to_metal(root: Node3D, kind := "strip") -> void:
 	for n in root.get_children():
 		if n is CollisionShape3D:
@@ -1262,28 +1283,41 @@ static func to_metal(root: Node3D, kind := "strip") -> void:
 	var mat := _metal_mat()
 	var m := MeshInstance3D.new()
 	if kind == "disc":
-		var c := CylinderMesh.new()
-		c.top_radius = 0.55
-		c.bottom_radius = 0.55
-		c.height = 0.08
-		c.radial_segments = 12
-		m.mesh = c
-		m.name = "Spin"
+		# Razor-edged spinning shuriken / steel saw disc
+		var holder := Node3D.new()
+		holder.name = "Spin"
+		for i in 4:
+			var b := MeshInstance3D.new()
+			b.mesh = _build_steel_blade_mesh(0.95, 0.16, 0.04)
+			b.rotation_degrees.y = float(i) * 90.0
+			b.material_override = mat
+			holder.add_child(b)
+		root.add_child(holder)
+		return
 	elif kind == "lance":
-		var c2 := CylinderMesh.new()
-		c2.top_radius = 0.02
-		c2.bottom_radius = 0.14
-		c2.height = 1.9
-		c2.radial_segments = 6
-		m.mesh = c2
-		m.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
+		m.mesh = _build_steel_blade_mesh(2.1, 0.24, 0.08)
 	else:
-		# Kuvira flat steel throwing strip
-		var b := BoxMesh.new()
-		b.size = Vector3(0.34, 0.06, 1.15)
-		m.mesh = b
+		m.mesh = _build_steel_blade_mesh(1.4, 0.18, 0.05)
 	m.material_override = mat
 	root.add_child(m)
+
+	# Crisp metallic spark glint trail
+	var sp := CPUParticles3D.new()
+	sp.amount = 14
+	sp.lifetime = 0.20
+	sp.local_coords = false
+	sp.direction = Vector3(0, 0, 1)
+	sp.spread = 18.0
+	sp.initial_velocity_min = 0.4
+	sp.initial_velocity_max = 1.2
+	sp.gravity = Vector3(0, -2.0, 0)
+	var s := SphereMesh.new()
+	s.radius = 0.035
+	s.height = 0.07
+	s.material = _unshaded()
+	sp.mesh = s
+	sp.color = Color(0.88, 0.94, 1.0, 0.85)
+	root.add_child(sp)
 
 
 static func tint_metal(root: Node) -> void:

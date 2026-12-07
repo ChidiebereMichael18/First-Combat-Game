@@ -356,6 +356,23 @@ func _build_environment(ch: Dictionary) -> void:
 	else:
 		_build_republic_city_world(fmat, wall_mat, trim_mat, lcol)
 
+	# Add solid tactical cover barricades & flanking walls across every chapter's combat zone
+	_add_tactical_barricades(wall_mat, trim_mat)
+
+
+func _add_tactical_barricades(wall_mat: Material, trim_mat: Material) -> void:
+	# Asymmetric waist-high & full-height solid barricades for ducking behind cover & flanking!
+	var covers := [
+		[Vector3(-9.5, 1.1, 3.0),   Vector3(4.6, 2.2, 1.2), Vector3(0, 18, 0)],
+		[Vector3(9.5, 1.1, 3.0),    Vector3(4.6, 2.2, 1.2), Vector3(0, -18, 0)],
+		[Vector3(0.0, 1.0, -3.5),   Vector3(5.2, 2.0, 1.2), Vector3(0, 0, 0)],
+		[Vector3(-13.5, 1.5, -8.5), Vector3(3.8, 3.0, 1.4), Vector3(0, -25, 0)],
+		[Vector3(13.5, 1.5, -8.5),  Vector3(3.8, 3.0, 1.4), Vector3(0, 25, 0)],
+	]
+	for c in covers:
+		_add_solid_box(c[0], c[1], wall_mat, c[2])
+		_add_solid_box(c[0] + Vector3(0.0, float(c[1].y) * 0.5 + 0.12, 0.0), Vector3(float(c[1].x) + 0.25, 0.24, float(c[1].z) + 0.25), trim_mat, c[2])
+
 
 # ---------- CHAPTER 1: SOUTHERN AIR TEMPLE (Floating Mountain Peaks High Above Clouds!) ----------
 func _build_air_temple_world(fmat: Material, wall_mat: Material, trim_mat: Material, lcol: Color) -> void:

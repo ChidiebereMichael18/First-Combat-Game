@@ -1,6 +1,6 @@
 extends Node
 
-const ELEMENT_NAMES := ["Air", "Water", "Earth", "Fire"]
+const ELEMENT_NAMES := ["Air", "Water", "Earth", "Fire", "Metal"]
 
 var match_active := false
 var in_arena := false
@@ -225,7 +225,7 @@ func _setup_teams(scene: Node) -> void:
 		_configure(af, 0, ally_elements[i % ally_elements.size()])
 		_mark(af, true)
 
-	print("MATCH: ", size, " v ", size, " | arena=", scene.scene_file_path, " | you are ", ELEMENT_NAMES[GameState.player_element])
+	print("MATCH: ", size, " v ", size, " | arena=", scene.scene_file_path, " | you are ", ELEMENT_NAMES[clampi(GameState.player_element, 0, ELEMENT_NAMES.size() - 1)])
 
 
 # 0, +3, -3, +6 ... lateral offsets for the k-th fighter of a team

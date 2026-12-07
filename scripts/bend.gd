@@ -47,24 +47,24 @@ const ELEMENT_COMBOS := [
 		{"clip": "cast2",     "start": 0.55, "end": 1.50, "releases": [1.00, 1.32], "from": "hand", "dmg": 1.0,  "size": 1.05,"pat": "single", "speed": 1.35},
 		{"clip": "uppercut",  "start": 0.0,  "end": 0.58, "releases": [0.32],       "from": "hand", "dmg": 1.25, "size": 1.12,"pat": "ring",   "speed": 1.10},
 	],
-	# EARTH: grounded stomps, heavy punches & rising boulders
+	# EARTH: floor manipulation first — ground stomps, rising uppercuts, heavy punches & shattering kicks
 	[
-		{"clip": "attack",     "start": 0.60, "end": 1.45, "releases": [1.05], "from": "hand", "dmg": 1.1, "size": 1.05,"pat": "single", "speed": 0.95},
-		{"clip": "earthBlock", "start": 0.0,  "end": 1.05, "releases": [0.55], "from": "hand", "dmg": 1.2, "size": 1.15,"pat": "double", "speed": 1.10},
-		{"clip": "uppercut",   "start": 0.0,  "end": 0.55, "releases": [0.32], "from": "hand", "dmg": 1.2, "size": 1.1, "pat": "single", "speed": 0.96},
-		{"clip": "kick",       "start": 0.40, "end": 1.25, "releases": [0.80], "from": "foot", "dmg": 1.25,"size": 1.1, "pat": "fan3",   "speed": 0.98},
-		{"clip": "earthBlock", "start": 0.0,  "end": 1.20, "releases": [0.55], "from": "hand", "dmg": 1.35,"size": 1.2, "pat": "ring",   "speed": 1.05},
+		{"clip": "earthBlock", "start": 0.0,  "end": 1.00, "releases": [0.55], "from": "hand", "dmg": 1.15,"size": 1.1, "pat": "single", "speed": 1.15},
+		{"clip": "uppercut",   "start": 0.0,  "end": 0.55, "releases": [0.32], "from": "hand", "dmg": 1.2, "size": 1.15,"pat": "double", "speed": 1.02},
+		{"clip": "attack",     "start": 0.60, "end": 1.45, "releases": [1.05], "from": "hand", "dmg": 1.15,"size": 1.1, "pat": "single", "speed": 1.00},
+		{"clip": "kick",       "start": 0.40, "end": 1.25, "releases": [0.80], "from": "foot", "dmg": 1.25,"size": 1.15,"pat": "fan3",   "speed": 1.02},
+		{"clip": "earthBlock", "start": 0.0,  "end": 1.20, "releases": [0.55], "from": "hand", "dmg": 1.35,"size": 1.2, "pat": "ring",   "speed": 1.08},
 	],
-	# FIRE: aggressive strikes & spinning flame kicks
+	# FIRE: martial arts combinations — right punch, left punch, spinning flame kick, rising uppercut
 	[
-		{"clip": "attack",   "start": 0.60, "end": 1.45, "releases": [1.05],       "from": "hand", "dmg": 1.0, "size": 1.0, "pat": "single", "speed": 1.15},
-		{"clip": "kick",     "start": 0.40, "end": 1.25, "releases": [0.80],       "from": "foot", "dmg": 1.2, "size": 1.1, "pat": "double", "speed": 1.15,
-			"fire": {"kind": "spin", "pat": "single", "scale": 1.5, "speed": 22.0, "damage": 9.0, "knockback": 3.0}},
-		{"clip": "uppercut", "start": 0.0,  "end": 0.55, "releases": [0.30],       "from": "hand", "dmg": 1.15,"size": 1.05,"pat": "fan3",   "speed": 1.12},
-		{"clip": "attack",   "start": 0.60, "end": 2.25, "releases": [1.05, 1.80], "from": "hand", "dmg": 1.0, "size": 1.0, "pat": "single", "speed": 1.18},
-		{"clip": "kick",     "start": 1.20, "end": 0.20, "releases": [0.80],       "from": "foot", "dmg": 1.3, "size": 1.15,"pat": "ring",   "speed": 1.15,
-			"fire": {"kind": "spin", "pat": "single", "scale": 1.9, "speed": 20.0, "damage": 10.0, "knockback": 3.5}},
-		{"clip": "uppercut", "start": 0.5,  "end": 1.0,  "releases": [0.80],       "from": "hand", "dmg": 1.25,"size": 1.1, "pat": "fan4",   "speed": 1.15},
+		{"clip": "attack",   "start": 0.60, "end": 2.20, "releases": [1.02, 1.78], "from": "hand", "dmg": 1.0, "size": 1.0, "pat": "single", "speed": 1.22},
+		{"clip": "kick",     "start": 0.40, "end": 1.22, "releases": [0.78],       "from": "foot", "dmg": 1.2, "size": 1.05,"pat": "double", "speed": 1.18,
+			"fire": {"kind": "spin", "pat": "single", "scale": 1.4, "speed": 24.0, "damage": 9.0, "knockback": 3.0}},
+		{"clip": "uppercut", "start": 0.0,  "end": 0.54, "releases": [0.30],       "from": "hand", "dmg": 1.15,"size": 1.05,"pat": "fan3",   "speed": 1.16},
+		{"clip": "attack",   "start": 0.60, "end": 1.40, "releases": [1.02],       "from": "hand", "dmg": 1.1, "size": 1.0, "pat": "double", "speed": 1.20},
+		{"clip": "kick",     "start": 1.20, "end": 0.20, "releases": [0.78],       "from": "foot", "dmg": 1.3, "size": 1.1, "pat": "ring",   "speed": 1.18,
+			"fire": {"kind": "spin", "pat": "single", "scale": 1.7, "speed": 22.0, "damage": 10.0, "knockback": 3.5}},
+		{"clip": "uppercut", "start": 0.5,  "end": 1.0,  "releases": [0.80],       "from": "hand", "dmg": 1.25,"size": 1.1, "pat": "fan4",   "speed": 1.18},
 	],
 	# METAL (Kuvira / Lin Beifong): razor-fast steel strips, spinning saw-discs & whip slashes
 	[

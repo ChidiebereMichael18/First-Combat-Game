@@ -29,6 +29,8 @@ var _done := false
 
 
 func _ready() -> void:
+	collision_layer = 1 | 2
+	collision_mask = 1 | 2
 	add_to_group("projectiles")
 	body_entered.connect(_on_body_entered)
 	area_entered.connect(_on_area_entered)

@@ -215,12 +215,14 @@ func _check_assets() -> void:
 		["res://scenes/water_orb.tscn", "res://scenes/water_orb1.tscn"],
 		["res://scenes/rock.tscn"],
 		["res://scenes/fireball.tscn"],
+		["res://scenes/rock.tscn"],
 	], "ELEMENT")
 	defense_scenes = _fill(defense_scenes, [
 		["res://scenes/air_shield.tscn"],
 		["res://scenes/ice_wall.tscn"],
 		["res://scenes/earth_wall.tscn"],
 		["res://scenes/firewall.tscn", "res://scenes/fire_wall.tscn"],
+		["res://scenes/earth_wall.tscn"],
 	], "DEFENSE")
 
 

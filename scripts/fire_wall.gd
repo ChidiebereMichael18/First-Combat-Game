@@ -5,14 +5,34 @@ extends Area3D
 @export var follow_owner := false  # true = stays on the player (air shield only)
 @export var spawn_distance := 3.0  # meters in front of the player (0 = on the player)
 @export var solid_size := Vector3.ZERO   # above 0 = adds a solid body you can stand on
+@export var shield_hp := 60.0            # durability so shields reliably block multiple attacks
 var owner_node: Node
-var element := -1                  # set by whoever creates it (0 air, 1 water, 2 earth, 3 fire)
+var element := -1                  # set by whoever creates it (0 air, 1 water, 2 earth, 3 fire, 4 metal)
 var broken := false
 var variant := 0
+var _hp := 60.0
 
 func _ready() -> void:
+	_hp = shield_hp
+	collision_layer = 1 | 2
+	collision_mask = 1 | 2
+	add_to_group("shields")
+	add_to_group("walls")
 	area_entered.connect(_on_area_entered)
 	get_tree().create_timer(lifetime).timeout.connect(queue_free)
+	# Ensure the Area3D itself has a CollisionShape3D so incoming projectiles always trigger _on_area_entered
+	var has_direct_shape := false
+	for c in get_children():
+		if c is CollisionShape3D:
+			has_direct_shape = true
+			break
+	if not has_direct_shape:
+		var cs := CollisionShape3D.new()
+		var bx := BoxShape3D.new()
+		bx.size = Vector3(5.5, 3.6, 1.8)
+		cs.shape = bx
+		cs.position = Vector3(0.0, 1.8, 0.0)
+		add_child(cs)
 	var v := get_node_or_null("Visual")
 	if rise and v:
 		v.scale.y = 0.05
@@ -46,15 +66,18 @@ func _physics_process(_delta: float) -> void:
 func _on_area_entered(area: Area3D) -> void:
 	if broken or not area.is_in_group("projectiles") or area.shooter == owner_node:
 		return
+	if not Teams.is_enemy(owner_node, area.shooter):
+		return
 	var attacker: int = area.element
+	var dmg: float = float(area.get("damage")) if area.get("damage") != null else 10.0
 	if attacker >= 0 and element >= 0 and Clash.beats(attacker, element):
-		_shatter()                      # the attacking element breaks this defense
-		if not area.pierce:
-			area.queue_free()
-	else:
-		if attacker >= 0:
-			Fx.burst(get_parent(), area.global_position, attacker)
-		area.queue_free()               # blocked
+		dmg *= 1.65
+	_hp -= dmg
+	if attacker >= 0:
+		Fx.burst(get_parent(), area.global_position, attacker)
+	area.queue_free()   # shield reliably blocks the incoming projectile!
+	if _hp <= 0.0:
+		_shatter()
 
 
 func _shatter() -> void:
