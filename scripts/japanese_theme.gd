@@ -1,12 +1,13 @@
 class_name JapaneseTheme
 extends RefCounted
 
-# Four Nations / Avatar-inspired elemental palettes (Air, Water, Earth, Fire)
+# Four Nations + Metalbending elemental palettes (Air, Water, Earth, Fire, Metal)
 const NATION_PRIMARY := [
 	Color(0.96, 0.72, 0.28),  # Air Nomads: saffron gold
 	Color(0.16, 0.48, 0.88),  # Water Tribe: deep ocean blue
 	Color(0.26, 0.62, 0.34),  # Earth Kingdom: jade green
 	Color(0.86, 0.20, 0.14),  # Fire Nation: crimson lacquer
+	Color(0.68, 0.74, 0.82),  # Metal: brushed steel
 ]
 
 const NATION_ACCENT := [
@@ -14,6 +15,7 @@ const NATION_ACCENT := [
 	Color(0.62, 0.90, 1.0),   # Water: ice cyan
 	Color(0.82, 0.68, 0.36),  # Earth: sandstone gold
 	Color(1.0, 0.66, 0.18),   # Fire: flame gold
+	Color(0.92, 0.96, 1.0),   # Metal: chrome gleam
 ]
 
 
@@ -516,7 +518,7 @@ static func _make_nation_banner(element: int) -> Node3D:
 static func style_fighter(fighter: Node3D, element: int) -> void:
 	if fighter == null or not is_instance_valid(fighter):
 		return
-	var el := clampi(element, 0, 3)
+	var el := clampi(element, 0, NATION_PRIMARY.size() - 1)
 	var primary: Color = NATION_PRIMARY[el]
 	var accent: Color = NATION_ACCENT[el]
 
@@ -584,3 +586,206 @@ static func style_fighter(fighter: Node3D, element: int) -> void:
 			var mi := m as MeshInstance3D
 			if mi != null:
 				mi.material_overlay = null
+
+
+# ---------- Bone-Attached Avatar / Japanese Nation Outfits & Gear ----------
+static func _attach_to_bone(skel: Skeleton3D, bone_names: Array, node_name: String) -> Node3D:
+	for bn in bone_names:
+		var idx := skel.find_bone(bn)
+		if idx >= 0:
+			var ba := BoneAttachment3D.new()
+			ba.name = node_name
+			ba.bone_name = bn
+			ba.bone_idx = idx
+			skel.add_child(ba)
+			return ba
+	return null
+
+
+static func equip_nation_gear(fighter: Node3D, style_idx: int) -> void:
+	if fighter == null or not is_instance_valid(fighter):
+		return
+	var model_node := fighter.get_node_or_null("Model")
+	if model_node == null:
+		return
+	var skel: Skeleton3D = model_node.find_child("Skeleton3D", true, false) as Skeleton3D
+	if skel == null:
+		return
+
+	# Clean any previous gear attachments
+	for c in skel.get_children():
+		if c.name.begins_with("AvatarGear_"):
+			c.queue_free()
+
+	var idx := clampi(style_idx, 0, 3)
+	match idx:
+		0:
+			# AIR NOMAD MONK: glowing forehead arrow + wooden glider staff on back + saffron collar
+			var head := _attach_to_bone(skel, ["mixamorig_Head", "Head"], "AvatarGear_Head")
+			if head != null:
+				var arrow := MeshInstance3D.new()
+				var am := BoxMesh.new()
+				am.size = Vector3(0.055, 0.14, 0.03)
+				arrow.mesh = am
+				var amat := StandardMaterial3D.new()
+				amat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+				amat.albedo_color = Color(0.45, 0.88, 1.0)
+				arrow.material_override = amat
+				arrow.position = Vector3(0.0, 0.11, 0.105)
+				head.add_child(arrow)
+
+			var spine := _attach_to_bone(skel, ["mixamorig_Spine2", "Spine2"], "AvatarGear_Spine")
+			if spine != null:
+				var staff := MeshInstance3D.new()
+				var sm := CylinderMesh.new()
+				sm.top_radius = 0.025
+				sm.bottom_radius = 0.025
+				sm.height = 1.85
+				staff.mesh = sm
+				var wood := StandardMaterial3D.new()
+				wood.albedo_color = Color(0.55, 0.34, 0.16)
+				wood.roughness = 0.65
+				staff.material_override = wood
+				staff.position = Vector3(0.0, 0.05, -0.18)
+				staff.rotation_degrees = Vector3(0.0, 0.0, 26.0)
+				spine.add_child(staff)
+
+				var scarf := MeshInstance3D.new()
+				var tm := TorusMesh.new()
+				tm.inner_radius = 0.14
+				tm.outer_radius = 0.22
+				scarf.mesh = tm
+				var smat := StandardMaterial3D.new()
+				smat.albedo_color = Color(0.95, 0.64, 0.16)
+				smat.roughness = 0.7
+				scarf.material_override = smat
+				scarf.position = Vector3(0.0, 0.20, 0.0)
+				spine.add_child(scarf)
+
+		1:
+			# WATER TRIBE MASTER: ocean-blue headband + white fur-trimmed pauldrons + hip water pouch
+			var head := _attach_to_bone(skel, ["mixamorig_Head", "Head"], "AvatarGear_Head")
+			if head != null:
+				var band := MeshInstance3D.new()
+				var bm := TorusMesh.new()
+				bm.inner_radius = 0.10
+				bm.outer_radius = 0.135
+				band.mesh = bm
+				var bmat := StandardMaterial3D.new()
+				bmat.albedo_color = Color(0.14, 0.48, 0.88)
+				band.material_override = bmat
+				band.position = Vector3(0.0, 0.12, 0.0)
+				head.add_child(band)
+
+			var fur := StandardMaterial3D.new()
+			fur.albedo_color = Color(0.92, 0.95, 0.98)
+			fur.roughness = 0.95
+			for side_info in [
+				[["mixamorig_LeftShoulder", "LeftShoulder"], "AvatarGear_LSh"],
+				[["mixamorig_RightShoulder", "RightShoulder"], "AvatarGear_RSh"],
+			]:
+				var sh := _attach_to_bone(skel, side_info[0], side_info[1])
+				if sh != null:
+					var pad := MeshInstance3D.new()
+					var pm := SphereMesh.new()
+					pm.radius = 0.14
+					pm.height = 0.14
+					pad.mesh = pm
+					pad.material_override = fur
+					pad.position = Vector3(0.0, 0.05, 0.0)
+					sh.add_child(pad)
+
+			var hips := _attach_to_bone(skel, ["mixamorig_Hips", "Hips"], "AvatarGear_Hips")
+			if hips != null:
+				var pouch := MeshInstance3D.new()
+				var fm := SphereMesh.new()
+				fm.radius = 0.11
+				fm.height = 0.28
+				pouch.mesh = fm
+				var pmat := StandardMaterial3D.new()
+				pmat.albedo_color = Color(0.24, 0.56, 0.85)
+				pouch.material_override = pmat
+				pouch.position = Vector3(0.24, -0.02, 0.05)
+				hips.add_child(pouch)
+
+		2:
+			# EARTH KINGDOM GENERAL: iconic bamboo Kasa conical hat + jade & gold shoulder plates
+			var head := _attach_to_bone(skel, ["mixamorig_Head", "Head"], "AvatarGear_Head")
+			if head != null:
+				var kasa := MeshInstance3D.new()
+				var km := CylinderMesh.new()
+				km.top_radius = 0.03
+				km.bottom_radius = 0.42
+				km.height = 0.18
+				km.radial_segments = 16
+				kasa.mesh = km
+				var kmat := StandardMaterial3D.new()
+				kmat.albedo_color = Color(0.76, 0.62, 0.34)
+				kmat.roughness = 0.85
+				kasa.material_override = kmat
+				kasa.position = Vector3(0.0, 0.22, 0.0)
+				head.add_child(kasa)
+
+			var jade := StandardMaterial3D.new()
+			jade.albedo_color = Color(0.18, 0.52, 0.28)
+			jade.roughness = 0.45
+			for side_info in [
+				[["mixamorig_LeftShoulder", "LeftShoulder"], "AvatarGear_LSh"],
+				[["mixamorig_RightShoulder", "RightShoulder"], "AvatarGear_RSh"],
+			]:
+				var sh := _attach_to_bone(skel, side_info[0], side_info[1])
+				if sh != null:
+					var plate := MeshInstance3D.new()
+					var pm := BoxMesh.new()
+					pm.size = Vector3(0.24, 0.08, 0.22)
+					plate.mesh = pm
+					plate.material_override = jade
+					plate.position = Vector3(0.0, 0.08, 0.0)
+					sh.add_child(plate)
+
+		3:
+			# FIRE NATION PRINCE: golden imperial crown + crimson shoulder guards + royal war cape
+			var head := _attach_to_bone(skel, ["mixamorig_Head", "Head"], "AvatarGear_Head")
+			if head != null:
+				var crown := MeshInstance3D.new()
+				var cm := CylinderMesh.new()
+				cm.top_radius = 0.02
+				cm.bottom_radius = 0.075
+				cm.height = 0.16
+				cm.radial_segments = 6
+				crown.mesh = cm
+				var gold := StandardMaterial3D.new()
+				gold.albedo_color = Color(0.98, 0.78, 0.22)
+				gold.metallic = 0.7
+				gold.roughness = 0.25
+				crown.material_override = gold
+				crown.position = Vector3(0.0, 0.24, -0.02)
+				head.add_child(crown)
+
+			var crimson := StandardMaterial3D.new()
+			crimson.albedo_color = Color(0.72, 0.12, 0.10)
+			crimson.roughness = 0.4
+			for side_info in [
+				[["mixamorig_LeftShoulder", "LeftShoulder"], "AvatarGear_LSh"],
+				[["mixamorig_RightShoulder", "RightShoulder"], "AvatarGear_RSh"],
+			]:
+				var sh := _attach_to_bone(skel, side_info[0], side_info[1])
+				if sh != null:
+					var guard := MeshInstance3D.new()
+					var gm := BoxMesh.new()
+					gm.size = Vector3(0.26, 0.09, 0.24)
+					guard.mesh = gm
+					guard.material_override = crimson
+					guard.position = Vector3(0.0, 0.08, 0.0)
+					sh.add_child(guard)
+
+			var spine := _attach_to_bone(skel, ["mixamorig_Spine2", "Spine2"], "AvatarGear_Spine")
+			if spine != null:
+				var cape := MeshInstance3D.new()
+				var cpm := BoxMesh.new()
+				cpm.size = Vector3(0.46, 0.92, 0.03)
+				cape.mesh = cpm
+				cape.material_override = crimson
+				cape.position = Vector3(0.0, -0.32, -0.17)
+				cape.rotation_degrees = Vector3(8.0, 0.0, 0.0)
+				spine.add_child(cape)

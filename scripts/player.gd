@@ -3,9 +3,9 @@ extends CharacterBody3D
 signal health_changed(value: float)
 
 # ---------- Settings (editable in the Inspector) ----------
-@export var speed := 7.0
-@export var slide_speed := 13.0          # speed while sliding (hold Shift while moving)
-@export var jump_velocity := 6.5
+@export var speed := 9.8
+@export var slide_speed := 17.5          # speed while sliding (hold Shift while moving)
+@export var jump_velocity := 8.2
 @export var gravity_mult := 1.6
 @export var jump_skip := 0.3             # seconds of the jump clip to skip
 @export var jump_speed_mult := 1.0       # playback speed of the jump clip
@@ -36,9 +36,9 @@ signal health_changed(value: float)
 @export var cam_max_dist := 6.0
 
 # Dodge (move + Mouse Thumb1 or Q): quick dash without leaving your mouse hand
-@export var dodge_speed := 10.5
-@export var dodge_duration := 0.30
-@export var dodge_cooldown := 0.9
+@export var dodge_speed := 15.0
+@export var dodge_duration := 0.28
+@export var dodge_cooldown := 0.55
 
 # Cast clip (special)
 @export var cast_start := 0.1
@@ -63,6 +63,7 @@ const AIR := 0
 const WATER := 1
 const EARTH := 2
 const FIRE := 3
+const METAL := 4
 
 const HEAVY_HIT := 18.0   # a single hit this strong (after blocking) knocks you down
 
@@ -111,7 +112,7 @@ var frozen := 0.0                # seconds left frozen in ice
 var hit_cd := 0.0
 var flinch := 0.0                # leans the body back when hit
 var element := 0
-var element_names := ["Air", "Water", "Earth", "Fire"]
+var element_names := ["Air", "Water", "Earth", "Fire", "Metal"]
 var element_label := Label.new()
 var move_id := 0                 # increases every time a new move starts (cancels the old one)
 var guarding := false
@@ -186,6 +187,8 @@ func _ready() -> void:
 	_build_hud()
 	_update_element_label()
 	JapaneseTheme.style_fighter(self, element)
+	var c_idx := clampi(GameState.player_character, 0, GameState.CHARACTERS.size() - 1)
+	JapaneseTheme.equip_nation_gear(self, int(GameState.CHARACTERS[c_idx].get("gear", element)))
 
 	# Mouse controls camera look smoothly; press Esc or Tab to toggle cursor
 	cam_yaw = deg_to_rad(cam_yaw_deg)
@@ -459,12 +462,14 @@ func _check_assets() -> void:
 		["res://scenes/water_orb.tscn", "res://scenes/water_orb1.tscn"],
 		["res://scenes/rock.tscn"],
 		["res://scenes/fireball.tscn"],
+		["res://scenes/rock.tscn"],   # Metalbending transforms into gleaming steel blades via Fx.to_metal
 	], "ELEMENT")
 	defense_scenes = _fill(defense_scenes, [
 		["res://scenes/air_shield.tscn"],
 		["res://scenes/ice_wall.tscn"],
 		["res://scenes/earth_wall.tscn"],
 		["res://scenes/firewall.tscn", "res://scenes/fire_wall.tscn"],
+		["res://scenes/earth_wall.tscn"],   # Metalbending transforms into a chrome steel wall
 	], "DEFENSE")
 
 
@@ -558,6 +563,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				KEY_2: _set_element(WATER)
 				KEY_3: _set_element(EARTH)
 				KEY_4: _set_element(FIRE)
+				KEY_5: _set_element(METAL)
 				KEY_H: _heavy()
 				KEY_K: _special()
 				KEY_G: _fire_lightning_direct()
@@ -739,6 +745,7 @@ func _handle_jump() -> void:
 		jumping = true
 		flipping = false
 		busy = false
+		Fx.jump_stunt(get_parent(), global_position, element)
 		var j_clip := _clip(["jump", "Jump"])
 		if j_clip != "":
 			var a := anim.get_animation(j_clip)
@@ -752,8 +759,9 @@ func _handle_jump() -> void:
 		jumping = false
 		velocity.y = jump_velocity * 0.95
 		jumps = 2
+		Fx.jump_stunt(get_parent(), global_position, element)
 		_start_flip()
-	elif jumps >= 2 and not lift_used and element != EARTH:
+	elif jumps >= 2 and not lift_used and element != EARTH and element != METAL:
 		jumping = false
 		_start_lift()
 
@@ -968,6 +976,20 @@ func _start_glide() -> void:
 			jets.position = Vector3(0, 0.05, 0)
 			model.add_child(jets)
 			slide_fx = jets
+		METAL:
+			# Hovering chrome steel disc for Metal surfing
+			var disc := MeshInstance3D.new()
+			var cm := CylinderMesh.new()
+			cm.top_radius = 0.85
+			cm.bottom_radius = 0.78
+			cm.height = 0.12
+			cm.radial_segments = 16
+			disc.mesh = cm
+			disc.material_override = Fx._metal_mat()
+			disc.position = Vector3(0.0, 0.12, 0.0)
+			model.add_child(disc)
+			ride_lift = 0.22
+			slide_fx = disc
 
 
 func _stop_glide() -> void:
@@ -986,9 +1008,9 @@ func _earth_rock_scene() -> PackedScene:
 	return null
 
 
-# ---------- Dodge (Move + Mouse Thumb1 or Q): without leaving your mouse ----------
+# ---------- Dodge / Air-Dash (Move + Mouse Thumb1 or Q): works on ground AND mid-air! ----------
 func _dodge() -> void:
-	if dead or down or guarding or _lifted() or not is_on_floor() or dodge_cd > 0.0 or flip_busy or frozen > 0.0:
+	if dead or down or guarding or _lifted() or dodge_cd > 0.0 or flip_busy or frozen > 0.0:
 		return
 	var input := Input.get_vector("left", "right", "forward", "back")
 	var cam_basis := Basis(Vector3.UP, cam_yaw)
@@ -1047,7 +1069,7 @@ func _set_element(i: int) -> void:
 
 
 func _update_element_label() -> void:
-	element_label.text = "Element: %s   [1 Air | 2 Water | 3 Earth | 4 Fire]   Shift: Slide   F: Deflect/Wall" % element_names[element]
+	element_label.text = "Element: %s   [1 Air | 2 Water | 3 Earth | 4 Fire | 5 Metal]   Shift: Surf   F: Deflect/Wall" % element_names[element]
 	if element >= 0 and element < Fx.COLORS.size():
 		element_label.add_theme_color_override("font_color", Fx.COLORS[element].lightened(0.25))
 
@@ -1308,8 +1330,8 @@ func _guard_start() -> void:
 	deflect_t = 0.28   # brief perfect-guard window to deflect incoming projectiles back!
 	if has_node("/root/Audio"):
 		get_node("/root/Audio").call("sfx", "guard", global_position, -5.0)
-	if element == EARTH:
-		if wall_cd > 0.0 or defense_scenes.size() <= EARTH or defense_scenes[EARTH] == null:
+	if element == EARTH or element == METAL:
+		if wall_cd > 0.0 or defense_scenes.size() <= element or defense_scenes[element] == null:
 			return
 		wall_cd = wall_cooldown
 		_cancel_combo()
@@ -1388,6 +1410,8 @@ func _spawn_defense() -> void:
 	if w.has_method("set_lifetime"):
 		w.set_lifetime(10.0)
 	get_parent().add_child(w)
+	if element == METAL:
+		Fx.tint_metal(w)
 	var dist: float = w.get("spawn_distance") if "spawn_distance" in w else 2.5
 	w.global_position = global_position + aim * dist
 	w.look_at(w.global_position + aim, Vector3.UP)
@@ -1427,6 +1451,16 @@ func _special() -> void:
 				_run_move("cast2", cast_start, cast_end, events)
 			else:
 				_run_move("cast2", cast_start, cast_end, [[volley_time, _fire_rocket]])
+		METAL:
+			special_cd = 6.5
+			_show_toast("STEEL BARRAGE!", Color(0.82, 0.88, 0.96))
+			_run_move("cast2", cast_start, cast_end, [[volley_time, _metal_special]], 1.2)
+
+
+func _metal_special() -> void:
+	var target_pos := _target_point(32.0)
+	Fx.metal_barrage(get_parent(), global_position + Vector3(0.0, 1.5, 0.0), target_pos, self)
+	add_shake(0.22)
 
 
 func _fire_lightning_direct() -> void:

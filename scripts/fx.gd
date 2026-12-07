@@ -1,8 +1,14 @@
 class_name Fx
 extends RefCounted
 
-# Element numbers: 0 air, 1 water, 2 earth, 3 fire
-const COLORS := [Color(0.92, 0.97, 1.0), Color(0.55, 0.82, 1.0), Color(0.55, 0.42, 0.25), Color(1.0, 0.55, 0.1)]
+# Element numbers: 0 air, 1 water, 2 earth, 3 fire, 4 metal
+const COLORS := [
+	Color(0.92, 0.97, 1.0),
+	Color(0.55, 0.82, 1.0),
+	Color(0.55, 0.42, 0.25),
+	Color(1.0, 0.55, 0.1),
+	Color(0.76, 0.82, 0.88),
+]
 const MAX_DEBRIS := 20
 
 static var fire_scene: PackedScene      # your fireball scene: its real flames are reused
@@ -45,7 +51,15 @@ static func burst(parent: Node, pos: Vector3, element: int, strong := false, var
 		3:
 			# Short, compact flame puff (no long trail)
 			_flames(parent, pos, 0.42 if strong else 0.28, variant == 1, 0.24 if strong else 0.16, false)
-	if leave_debris and element != 0:
+		4:
+			# Metallic steel sparks
+			ring(parent, pos, Color(0.85, 0.90, 0.98, 0.8), 2.2 if strong else 1.4, 0.22)
+			var sp := SphereMesh.new()
+			sp.radius = 0.05
+			sp.height = 0.10
+			sp.material = _unshaded()
+			_cpu(parent, pos, sp, 16 if strong else 9, 0.30, 4.0, 8.5, Vector3(0, -10.0, 0), Color(1.0, 0.92, 0.65, 0.9))
+	if leave_debris and element != 0 and element != 4:
 		_later(parent, pos, element, variant, strong)
 
 
@@ -1225,3 +1239,168 @@ static func lightning_bolt(parent: Node, start: Vector3, end: Vector3, shooter: 
 		shooter.get_node("/root/Audio").call("hit", 3, end, true)
 
 	tree.create_timer(0.28).timeout.connect(holder.queue_free)
+
+
+# ---------- Metalbending (5th Element: Kuvira strips, spinning discs, steel barrage) ----------
+static func _metal_mat() -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.76, 0.81, 0.88)
+	mat.metallic = 0.92
+	mat.roughness = 0.18
+	mat.emission_enabled = true
+	mat.emission = Color(0.35, 0.42, 0.52)
+	mat.emission_energy_multiplier = 0.25
+	return mat
+
+
+static func to_metal(root: Node3D, kind := "strip") -> void:
+	for n in root.get_children():
+		if n is CollisionShape3D:
+			continue
+		if n is Node3D:
+			n.visible = false
+	var mat := _metal_mat()
+	var m := MeshInstance3D.new()
+	if kind == "disc":
+		var c := CylinderMesh.new()
+		c.top_radius = 0.55
+		c.bottom_radius = 0.55
+		c.height = 0.08
+		c.radial_segments = 12
+		m.mesh = c
+		m.name = "Spin"
+	elif kind == "lance":
+		var c2 := CylinderMesh.new()
+		c2.top_radius = 0.02
+		c2.bottom_radius = 0.14
+		c2.height = 1.9
+		c2.radial_segments = 6
+		m.mesh = c2
+		m.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
+	else:
+		# Kuvira flat steel throwing strip
+		var b := BoxMesh.new()
+		b.size = Vector3(0.34, 0.06, 1.15)
+		m.mesh = b
+	m.material_override = mat
+	root.add_child(m)
+
+
+static func tint_metal(root: Node) -> void:
+	var mat := _metal_mat()
+	for m in root.find_children("*", "MeshInstance3D", true, false):
+		var mi := m as MeshInstance3D
+		if mi != null:
+			mi.material_override = mat
+
+
+static func metal_barrage(parent: Node, origin: Vector3, target_pos: Vector3, shooter: Node) -> void:
+	if parent == null or not parent.is_inside_tree():
+		return
+	var tree := parent.get_tree()
+	var mat := _metal_mat()
+	for i in 8:
+		var delay := float(i) * 0.07
+		var a := lerpf(-1.2, 1.2, float(i) / 7.0)
+		var spawn_off := Vector3(sin(a) * 1.8, 1.2 + cos(a) * 0.8, 0.0)
+		tree.create_timer(delay).timeout.connect(func():
+			if not is_instance_valid(parent) or not parent.is_inside_tree():
+				return
+			var blade := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = Vector3(0.28, 0.06, 1.45)
+			blade.mesh = bm
+			blade.material_override = mat
+			parent.add_child(blade)
+			var start_p := origin + spawn_off
+			blade.global_position = start_p
+			var aim_p := target_pos + Vector3(randf_range(-0.6, 0.6), randf_range(0.5, 1.4), randf_range(-0.6, 0.6))
+			if start_p.distance_to(aim_p) > 0.1:
+				blade.look_at(aim_p, Vector3.UP)
+			var tw := blade.create_tween()
+			tw.tween_property(blade, "global_position", aim_p, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			tw.tween_callback(func():
+				if is_instance_valid(parent) and parent.is_inside_tree():
+					explode(parent, aim_p, 2.2, 9.5, 4, shooter, i == 7)
+				if is_instance_valid(blade):
+					blade.queue_free()
+			)
+		)
+
+
+# ---------- Dramatic Korra-Style Bending Clash ----------
+static func clash_explosion(parent: Node, pos: Vector3, el_a: int, el_b: int) -> void:
+	if parent == null or not parent.is_inside_tree():
+		return
+	var col_a: Color = COLORS[el_a] if el_a >= 0 and el_a < COLORS.size() else Color.WHITE
+	var col_b: Color = COLORS[el_b] if el_b >= 0 and el_b < COLORS.size() else Color.WHITE
+	var mid_col := col_a.lerp(col_b, 0.5).lightened(0.3)
+
+	# Expanding glowing clash dome
+	var dome := MeshInstance3D.new()
+	var sp := SphereMesh.new()
+	sp.radius = 0.6
+	sp.height = 1.2
+	dome.mesh = sp
+	var dmat := StandardMaterial3D.new()
+	dmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	dmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	dmat.albedo_color = Color(mid_col.r, mid_col.g, mid_col.b, 0.72)
+	dome.material_override = dmat
+	dome.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(dome)
+	dome.global_position = pos
+	var tw := dome.create_tween().set_parallel(true)
+	tw.tween_property(dome, "scale", Vector3.ONE * 5.2, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(dmat, "albedo_color:a", 0.0, 0.28)
+	tw.chain().tween_callback(dome.queue_free)
+
+	# Twin crossed elemental shockwave rings + sparks
+	ring(parent, pos, Color(col_a, 0.9), 4.6, 0.30, 0.0)
+	ring(parent, pos, Color(col_b, 0.9), 4.2, 0.30, 90.0)
+	var s := SphereMesh.new()
+	s.radius = 0.08
+	s.height = 0.16
+	s.material = _unshaded()
+	_cpu(parent, pos, s, 26, 0.45, 5.0, 12.0, Vector3(0, -6.0, 0), Color(mid_col.r, mid_col.g, mid_col.b, 0.95))
+
+	# Brief hit-stop + camera shake on the player
+	var tree := parent.get_tree()
+	hit_stop(tree, 0.055)
+	var pl := tree.get_first_node_in_group("player")
+	if pl != null and pl.has_method("add_shake"):
+		pl.call("add_shake", 0.24)
+
+
+# ---------- Korra-Style Elemental Jump Stunts ----------
+static func jump_stunt(parent: Node, pos: Vector3, element: int) -> void:
+	if parent == null or not parent.is_inside_tree():
+		return
+	var col: Color = COLORS[element] if element >= 0 and element < COLORS.size() else Color.WHITE
+	match element:
+		0:
+			# Air: crisp swirling wind launch ring
+			ring(parent, pos + Vector3(0, 0.15, 0), Color(0.95, 0.98, 1.0, 0.85), 2.8, 0.28)
+		1:
+			# Water: upward splash ring
+			ring(parent, pos + Vector3(0, 0.15, 0), Color(0.50, 0.86, 1.0, 0.85), 2.5, 0.28)
+			_splash(parent, pos + Vector3(0, 0.2, 0), false, false)
+		2:
+			# Earth: quick rock launch pillar popping under your feet!
+			var rock := _spawn_real_rock(1.15, 1.35)
+			var h: float = float(rock.get_meta("h", 1.5))
+			parent.add_child(rock)
+			rock.global_position = pos + Vector3(0.0, -h, 0.0)
+			var tw := rock.create_tween()
+			tw.tween_property(rock, "global_position:y", pos.y - 0.1, 0.10).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			tw.tween_interval(0.30)
+			tw.tween_property(rock, "global_position:y", pos.y - h - 0.3, 0.22)
+			tw.tween_callback(rock.queue_free)
+		3:
+			# Fire: jet-boot flame burst under feet
+			_flames(parent, pos + Vector3(0, 0.2, 0), 0.55, false, 0.28, false)
+			ring(parent, pos + Vector3(0, 0.15, 0), Color(1.0, 0.55, 0.12, 0.85), 2.4, 0.25)
+		4:
+			# Metal: chrome spring-plate burst
+			ring(parent, pos + Vector3(0, 0.15, 0), Color(col.r, col.g, col.b, 0.9), 2.6, 0.25)
+			burst(parent, pos + Vector3(0, 0.2, 0), 4, false, 0, false)

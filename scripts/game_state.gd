@@ -13,10 +13,10 @@ const ARENAS := [
 ]
 
 const CHARACTERS := [
-	{"name": "Monk (Ch24)", "path": "res://assets/models/Ch24_nonPBR.fbx"},
-	{"name": "Kachujin", "path": "res://assets/characters/Kachujin G Rosales.fbx"},
-	{"name": "Exo Guard", "path": "res://assets/characters/exo_red.fbx"},
-	{"name": "Bender (Ch48)", "path": "res://assets/characters/Ch48_nonPBR.fbx"},
+	{"name": "Air Nomad Monk",   "path": "res://assets/models/Ch24_nonPBR.fbx",              "gear": 0},
+	{"name": "Water Master",     "path": "res://assets/characters/Kachujin G Rosales.fbx",   "gear": 1},
+	{"name": "Earth General",    "path": "res://assets/characters/Ch48_nonPBR.fbx",          "gear": 2},
+	{"name": "Fire Prince",      "path": "res://assets/characters/exo_red.fbx",              "gear": 3},
 ]
 
 var arena_index := 0

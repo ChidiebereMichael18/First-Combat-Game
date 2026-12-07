@@ -1,11 +1,12 @@
 class_name Bend
 extends RefCounted
 
-# Element numbers: 0 air, 1 water, 2 earth, 3 fire
+# Element numbers: 0 air, 1 water, 2 earth, 3 fire, 4 metal
 const AIR := 0
 const WATER := 1
 const EARTH := 2
 const FIRE := 3
+const METAL := 4
 const RANGE := 45.0   # every shot travels about this far, whatever the element
 
 # Timing of your extra clips (seconds). Tune with the clip lengths printed in the Output panel.
@@ -65,6 +66,14 @@ const ELEMENT_COMBOS := [
 			"fire": {"kind": "spin", "pat": "single", "scale": 1.9, "speed": 20.0, "damage": 10.0, "knockback": 3.5}},
 		{"clip": "uppercut", "start": 0.5,  "end": 1.0,  "releases": [0.80],       "from": "hand", "dmg": 1.25,"size": 1.1, "pat": "fan4",   "speed": 1.15},
 	],
+	# METAL (Kuvira / Lin Beifong): razor-fast steel strips, spinning saw-discs & whip slashes
+	[
+		{"clip": "attack",   "start": 0.60, "end": 1.38, "releases": [1.00],       "from": "hand", "dmg": 1.1, "size": 1.0, "pat": "single", "speed": 1.28},
+		{"clip": "kick",     "start": 0.40, "end": 1.18, "releases": [0.76],       "from": "foot", "dmg": 1.2, "size": 1.05,"pat": "double", "speed": 1.25},
+		{"clip": "attack",   "start": 0.60, "end": 2.15, "releases": [1.02, 1.75], "from": "hand", "dmg": 1.05,"size": 1.0, "pat": "fan3",   "speed": 1.30},
+		{"clip": "uppercut", "start": 0.0,  "end": 0.50, "releases": [0.28],       "from": "hand", "dmg": 1.25,"size": 1.1, "pat": "single", "speed": 1.22},
+		{"clip": "kick",     "start": 1.20, "end": 0.20, "releases": [0.78],       "from": "foot", "dmg": 1.35,"size": 1.15,"pat": "ring",   "speed": 1.25},
+	],
 ]
 
 
@@ -80,14 +89,16 @@ const HEAVY_STYLE := [
 	{"kind": "blob", "speed": 18.0, "damage": 14.0, "knockback": 5.0, "scale": 2.2, "knockdown": true},          # water
 	{"speed": 15.0, "damage": 16.0, "knockback": 5.0, "scale": 2.1, "knockdown": true},                          # earth
 	{"speed": 20.0, "damage": 14.0, "knockback": 5.0, "scale": 2.3, "knockdown": true, "explode": 3.5},          # fire
+	{"kind": "lance", "speed": 36.0, "damage": 17.0, "knockback": 5.5, "scale": 1.9, "knockdown": true},         # metal
 ]
 
-# Base stats per element: air, water, earth, fire
+# Base stats per element: air, water, earth, fire, metal
 const STATS := [
 	{"speed": 35.0, "damage": 5.0,  "knockback": 3.5, "arc": 0.0, "homing": 0.0, "pierce": true},
 	{"speed": 20.0, "damage": 6.0,  "knockback": 3.0, "arc": 0.0, "homing": 4.0, "pierce": false},
 	{"speed": 20.0, "damage": 8.0,  "knockback": 2.5, "arc": 0.5, "homing": 0.0, "pierce": false},
 	{"speed": 26.0, "damage": 8.0,  "knockback": 1.5, "arc": 0.0, "homing": 0.0, "pierce": false},
+	{"speed": 38.0, "damage": 9.0,  "knockback": 2.4, "arc": 0.0, "homing": 1.5, "pierce": false},
 ]
 
 # The styles of J for each element. They cycle on every step of the combo.
@@ -106,6 +117,11 @@ const VARIANTS := [
 		{},
 		{"kind": "blue", "speed": 34.0, "damage": 10.0, "knockback": 2.0},
 		{"scale": 1.6, "speed": 22.0, "damage": 10.0, "knockback": 2.5},
+	],
+	[   # metal: Kuvira steel strip, spinning steel disc, piercing steel lance
+		{"kind": "strip", "speed": 40.0, "damage": 8.5, "knockback": 2.0},
+		{"kind": "disc",  "speed": 34.0, "damage": 9.5, "knockback": 2.8, "pierce": true},
+		{"kind": "lance", "speed": 42.0, "damage": 10.0, "knockback": 2.4},
 	],
 ]
 
@@ -171,8 +187,12 @@ static func spawn(shooter: Node3D, scene: PackedScene, element: int, aim: Vector
 			if thin2 != null:
 				thin2.set("length", 5.0)
 				thin2.set("radius", 0.07)
+		"strip", "disc", "lance":
+			Fx.to_metal(p, kind)
 	if element == AIR:
 		Fx.recenter_visual(p)    # the pack's wind effect sits off to one side
+	elif element == METAL and kind == "":
+		Fx.to_metal(p, "strip")
 
 	# Earth and water come up out of the ground in front of you first
 	if (element == EARTH or element == WATER) and on_floor:

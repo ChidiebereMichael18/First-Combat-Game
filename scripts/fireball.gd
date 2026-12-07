@@ -183,8 +183,13 @@ func _on_area_entered(other: Area3D) -> void:
 	if element < 0 or other_el < 0:
 		return
 	var rx := Clash.reaction(element, other_el)
-	if rx != "" and get_instance_id() < other.get_instance_id():
-		Fx.reaction_burst(get_parent(), (global_position + other.global_position) * 0.5, rx)
+	if get_instance_id() < other.get_instance_id():
+		var mid := (global_position + other.global_position) * 0.5
+		Fx.clash_explosion(get_parent(), mid, element, other_el)
+		if rx != "":
+			Fx.reaction_burst(get_parent(), mid, rx)
+		if has_node("/root/Audio"):
+			get_node("/root/Audio").call("sfx", "deflect", mid, 1.0)
 	var i_lose := Clash.beats(other_el, element) or other_el == element
 	var i_win := Clash.beats(element, other_el)
 	if i_lose and not (pierce and i_win):

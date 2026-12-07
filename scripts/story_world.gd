@@ -257,41 +257,17 @@ func _spawn_enemy(cfg: Dictionary, pos: Vector3) -> Node3D:
 		f.scale = Vector3.ONE * float(cfg["scale"])
 	if f.has_method("_update_hp_bar"):
 		f.call("_update_hp_bar")
-	JapaneseTheme.style_fighter(f, int(cfg.get("element", 3)))
+	var el_id := int(cfg.get("element", 3))
+	JapaneseTheme.style_fighter(f, el_id)
+	JapaneseTheme.equip_nation_gear(f, el_id)
 	return f
 
 
-# ---------- 3D Massive Moonlit Ancient Story World (Chinese Lanterns, Full Moon, Textured Stone) ----------
-func _build_environment(ch: Dictionary) -> void:
-	# Cool silver moonlight + warm Chinese lanterns everywhere!
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-34.0, 28.0, 0.0)
-	sun.light_color = Color(0.74, 0.84, 1.0)
-	sun.light_energy = 0.72
-	sun.shadow_enabled = true
-	add_child(sun)
-
-	JapaneseTheme.apply_moonlit_night(self, Vector3.ZERO, chapter_idx)
-
-	# Massive open carved-stone courtyard (220m x 220m) with procedural stone texture!
-	var world_size := 220.0
-	var floor_body := StaticBody3D.new()
-	floor_body.collision_layer = 1
-	floor_body.collision_mask = 0
-	var fcol := CollisionShape3D.new()
-	var fbox := BoxShape3D.new()
-	fbox.size = Vector3(world_size, 1.0, world_size)
-	fcol.shape = fbox
-	fcol.position = Vector3(0.0, -0.5, 0.0)
-	floor_body.add_child(fcol)
-
-	var fmesh := MeshInstance3D.new()
-	var fm := BoxMesh.new()
-	fm.size = Vector3(world_size, 1.0, world_size)
-	fmesh.mesh = fm
-	var fmat := StandardMaterial3D.new()
-	fmat.albedo_color = ch["floor_color"]
-	fmat.roughness = 0.86
+# ---------- Solid Geometry Builders (100% real StaticBody3D collision on every wall, pillar & platform!) ----------
+func _make_stone_mat(col: Color, tile := 14.0, rough := 0.86) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = col
+	mat.roughness = rough
 	var noise := FastNoiseLite.new()
 	noise.frequency = 0.06
 	noise.fractal_octaves = 3
@@ -300,89 +276,396 @@ func _build_environment(ch: Dictionary) -> void:
 	ntex.height = 256
 	ntex.seamless = true
 	ntex.noise = noise
-	fmat.albedo_texture = ntex
-	fmat.uv1_scale = Vector3(18.0, 18.0, 18.0)
-	fmesh.material_override = fmat
-	fmesh.position = Vector3(0.0, -0.5, 0.0)
-	floor_body.add_child(fmesh)
-	add_child(floor_body)
+	mat.albedo_texture = ntex
+	mat.uv1_scale = Vector3(tile, tile, tile)
+	return mat
 
-	# Grand central courtyard circle (26m radius)
-	var ring := MeshInstance3D.new()
-	var rm := CylinderMesh.new()
-	rm.top_radius = 26.0
-	rm.bottom_radius = 26.0
-	rm.height = 0.04
-	ring.mesh = rm
-	var rmat := StandardMaterial3D.new()
-	rmat.albedo_color = ch["trim_color"]
-	rmat.roughness = 0.65
-	ring.material_override = rmat
-	ring.position = Vector3(0.0, 0.02, 0.0)
-	add_child(ring)
 
-	var inner := MeshInstance3D.new()
-	var im := CylinderMesh.new()
-	im.top_radius = 24.4
-	im.bottom_radius = 24.4
-	im.height = 0.05
-	inner.mesh = im
-	inner.material_override = fmat
-	inner.position = Vector3(0.0, 0.025, 0.0)
-	add_child(inner)
+func _add_solid_box(pos: Vector3, size: Vector3, mat: Material, rot_deg := Vector3.ZERO) -> StaticBody3D:
+	var sb := StaticBody3D.new()
+	sb.collision_layer = 1
+	sb.collision_mask = 0
+	var cs := CollisionShape3D.new()
+	var bx := BoxShape3D.new()
+	bx.size = size
+	cs.shape = bx
+	sb.add_child(cs)
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	mi.mesh = bm
+	mi.material_override = mat
+	sb.add_child(mi)
+	sb.position = pos
+	sb.rotation_degrees = rot_deg
+	add_child(sb)
+	return sb
 
-	# Outer distant world boundary walls (at +/- 110m)
-	var wall_mat := StandardMaterial3D.new()
-	wall_mat.albedo_color = ch["wall_color"]
-	wall_mat.roughness = 0.88
+
+func _add_solid_cyl(pos: Vector3, top_r: float, bot_r: float, height: float, mat: Material, segs := 16) -> StaticBody3D:
+	var sb := StaticBody3D.new()
+	sb.collision_layer = 1
+	sb.collision_mask = 0
+	var cs := CollisionShape3D.new()
+	var cy := CylinderShape3D.new()
+	cy.radius = maxf(top_r, bot_r)
+	cy.height = height
+	cs.shape = cy
+	sb.add_child(cs)
+	var mi := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = top_r
+	cm.bottom_radius = bot_r
+	cm.height = height
+	cm.radial_segments = segs
+	mi.mesh = cm
+	mi.material_override = mat
+	sb.add_child(mi)
+	sb.position = pos
+	add_child(sb)
+	return sb
+
+
+# ---------- 3D Unique Moonlit Story Worlds (ZERO reuse — each nation has its own architecture & solid collision!) ----------
+func _build_environment(ch: Dictionary) -> void:
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-34.0, 28.0, 0.0)
+	sun.light_color = Color(0.74, 0.84, 1.0)
+	sun.light_energy = 0.75
+	sun.shadow_enabled = true
+	add_child(sun)
+
+	JapaneseTheme.apply_moonlit_night(self, Vector3.ZERO, chapter_idx)
+
+	var fmat := _make_stone_mat(ch["floor_color"], 12.0, 0.86)
+	var wall_mat := _make_stone_mat(ch["wall_color"], 4.0, 0.90)
 	var trim_mat := StandardMaterial3D.new()
 	trim_mat.albedo_color = ch["trim_color"]
-	trim_mat.roughness = 0.5
-	var half := world_size * 0.5
-
-	for side in [
-		[Vector3(0, 2.0, -half), Vector3(world_size, 4.0, 2.0)],
-		[Vector3(0, 2.0, half),  Vector3(world_size, 4.0, 2.0)],
-		[Vector3(-half, 2.0, 0), Vector3(2.0, 4.0, world_size)],
-		[Vector3(half, 2.0, 0),  Vector3(2.0, 4.0, world_size)],
-	]:
-		var wb := StaticBody3D.new()
-		wb.collision_layer = 1
-		var wc := CollisionShape3D.new()
-		var ws := BoxShape3D.new()
-		ws.size = side[1]
-		wc.shape = ws
-		wb.add_child(wc)
-		wb.position = side[0]
-		add_child(wb)
-
-	# Hanging Chinese Red & Gold Lantern Arches circling the entire courtyard!
+	trim_mat.roughness = 0.45
 	var lcol: Color = ch.get("lantern_color", Color(0.98, 0.45, 0.15))
+
+	var cid := str(ch["id"])
+	if cid == "air_temple":
+		_build_air_temple_world(fmat, wall_mat, trim_mat, lcol)
+	elif cid == "water_tribe":
+		_build_water_tribe_world(fmat, wall_mat, trim_mat, lcol)
+	elif cid == "ba_sing_se":
+		_build_ba_sing_se_world(fmat, wall_mat, trim_mat, lcol)
+	elif cid == "fire_nation":
+		_build_fire_nation_world(fmat, wall_mat, trim_mat, lcol)
+	else:
+		_build_republic_city_world(fmat, wall_mat, trim_mat, lcol)
+
+
+# ---------- CHAPTER 1: SOUTHERN AIR TEMPLE (Floating Mountain Peaks High Above Clouds!) ----------
+func _build_air_temple_world(fmat: Material, wall_mat: Material, trim_mat: Material, lcol: Color) -> void:
+	var cliff_mat := _make_stone_mat(Color(0.32, 0.30, 0.28), 3.0, 0.95)
+	var roof_blue := StandardMaterial3D.new()
+	roof_blue.albedo_color = Color(0.22, 0.44, 0.66)
+	roof_blue.roughness = 0.5
+
+	# Main floating mountain-peak sanctuary platform (radius 28m)
+	_add_solid_cyl(Vector3(0.0, -1.0, 0.0), 28.0, 26.0, 2.0, fmat, 24)
+	_add_solid_cyl(Vector3(0.0, -16.0, 0.0), 25.0, 5.0, 28.0, cliff_mat, 10)
+
+	# 3 Satellite floating temple peaks connected by solid sky-bridges!
+	var peaks := [
+		Vector3(0.0, 0.0, -48.0),
+		Vector3(-46.0, 0.0, -12.0),
+		Vector3(46.0, 0.0, -12.0),
+	]
+	for p in peaks:
+		_add_solid_cyl(p + Vector3(0.0, -1.0, 0.0), 16.0, 14.5, 2.0, fmat, 18)
+		_add_solid_cyl(p + Vector3(0.0, -14.0, 0.0), 14.0, 3.0, 24.0, cliff_mat, 8)
+		# Multi-tier solid Air Nomad Pagoda on each peak
+		for t in 3:
+			var w := 8.5 - float(t) * 1.8
+			var y := 2.4 + float(t) * 4.8
+			_add_solid_box(p + Vector3(0.0, y, 0.0), Vector3(w, 4.2, w), wall_mat)
+			var roof := MeshInstance3D.new()
+			var rm := CylinderMesh.new()
+			rm.top_radius = 0.5 if t == 2 else w * 0.45
+			rm.bottom_radius = w * 0.88
+			rm.height = 2.0
+			rm.radial_segments = 4
+			roof.mesh = rm
+			roof.material_override = roof_blue if t % 2 == 0 else trim_mat
+			roof.rotation_degrees.y = 45.0
+			roof.position = p + Vector3(0.0, y + 2.9, 0.0)
+			add_child(roof)
+
+	# Wide solid stone sky-bridges connecting the floating peaks
+	_add_solid_box(Vector3(0.0, -0.5, -31.0), Vector3(8.0, 1.0, 16.0), fmat)
+	_add_solid_box(Vector3(-4.2, 0.5, -31.0), Vector3(0.6, 1.2, 16.0), trim_mat)
+	_add_solid_box(Vector3(4.2, 0.5, -31.0), Vector3(0.6, 1.2, 16.0), trim_mat)
+
+	for sx in [-31.0, 31.0]:
+		_add_solid_box(Vector3(sx, -0.5, -6.0), Vector3(16.0, 1.0, 7.5), fmat, Vector3(0.0, -15.0 if sx < 0.0 else 15.0, 0.0))
+
+	# Saffron lantern arches around the sky sanctuary
+	for i in 6:
+		var a := TAU * float(i) / 6.0 + 0.52
+		var arch := JapaneseTheme.make_lantern_arch(10.0, 5.8, lcol)
+		add_child(arch)
+		arch.position = Vector3(sin(a) * 23.0, 0.0, cos(a) * 23.0)
+		arch.rotation.y = a
+
+	# Sea of clouds drifting far below the floating Air Temple!
+	var clouds := CPUParticles3D.new()
+	clouds.amount = 65
+	clouds.lifetime = 18.0
+	clouds.preprocess = 9.0
+	clouds.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	clouds.emission_box_extents = Vector3(90.0, 3.0, 90.0)
+	clouds.direction = Vector3(1.0, 0.0, 0.2)
+	clouds.spread = 10.0
+	clouds.gravity = Vector3.ZERO
+	clouds.initial_velocity_min = 1.5
+	clouds.initial_velocity_max = 3.2
+	var csp := SphereMesh.new()
+	csp.radius = 8.5
+	csp.height = 4.2
+	var cmat := StandardMaterial3D.new()
+	cmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	cmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	cmat.albedo_color = Color(0.68, 0.76, 0.90, 0.28)
+	csp.material = cmat
+	clouds.mesh = csp
+	clouds.position = Vector3(0.0, -14.0, 0.0)
+	add_child(clouds)
+
+
+# ---------- CHAPTER 2: NORTHERN WATER TRIBE (Glacier Ice Bridges Over Dark Arctic Sea) ----------
+func _build_water_tribe_world(fmat: Material, _wall_mat: Material, trim_mat: Material, lcol: Color) -> void:
+	var ice_mat := StandardMaterial3D.new()
+	ice_mat.albedo_color = Color(0.64, 0.88, 1.0, 0.86)
+	ice_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ice_mat.roughness = 0.08
+	ice_mat.emission_enabled = true
+	ice_mat.emission = Color(0.18, 0.52, 0.88)
+	ice_mat.emission_energy_multiplier = 0.22
+
+	# Dark moonlit Arctic ocean below
+	var sea := MeshInstance3D.new()
+	var sm := BoxMesh.new()
+	sm.size = Vector3(260.0, 0.5, 260.0)
+	sea.mesh = sm
+	var smat := StandardMaterial3D.new()
+	smat.albedo_color = Color(0.04, 0.12, 0.24)
+	smat.roughness = 0.12
+	smat.metallic = 0.25
+	sea.material_override = smat
+	sea.position = Vector3(0.0, -2.5, 0.0)
+	add_child(sea)
+
+	# Main snow-and-ice combat plaza (68m x 68m) + Northern Ice Palace platform connected by wide ice bridge
+	_add_solid_box(Vector3(0.0, -0.5, 0.0), Vector3(64.0, 1.0, 58.0), fmat)
+	_add_solid_box(Vector3(0.0, -0.5, -42.0), Vector3(14.0, 1.0, 26.0), ice_mat)
+	_add_solid_box(Vector3(0.0, -0.5, -68.0), Vector3(44.0, 1.0, 28.0), fmat)
+
+	# Solid sculpted glacier walls & ice palace towers
+	for sx in [-32.5, 32.5]:
+		_add_solid_box(Vector3(sx, 3.0, 0.0), Vector3(2.0, 6.0, 60.0), ice_mat)
+	for x in [-18.0, -8.0, 8.0, 18.0]:
+		_add_solid_cyl(Vector3(x, 6.5, -76.0), 0.8, 3.6, 13.0, ice_mat, 6)
+	_add_solid_box(Vector3(0.0, 11.0, -76.0), Vector3(22.0, 1.8, 3.5), trim_mat)
+
+	# Solid low ice cover barriers inside the arena
+	for pos in [Vector3(-12.0, 1.2, -6.0), Vector3(12.0, 1.2, -6.0)]:
+		_add_solid_box(pos, Vector3(5.0, 2.4, 1.4), ice_mat)
+
+	# Spirit-cyan lantern arches
+	for i in 6:
+		var a := TAU * float(i) / 6.0
+		var arch := JapaneseTheme.make_lantern_arch(12.0, 6.0, lcol)
+		add_child(arch)
+		arch.position = Vector3(sin(a) * 26.0, 0.0, cos(a) * 24.0)
+		arch.rotation.y = a
+
+	# Gentle Arctic snowfall
+	var snow := CPUParticles3D.new()
+	snow.amount = 90
+	snow.lifetime = 8.0
+	snow.preprocess = 4.0
+	snow.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	snow.emission_box_extents = Vector3(36.0, 4.0, 36.0)
+	snow.direction = Vector3(0.15, -1.0, 0.1)
+	snow.spread = 20.0
+	snow.gravity = Vector3(0.0, -1.2, 0.0)
+	var sp := SphereMesh.new()
+	sp.radius = 0.08
+	sp.height = 0.16
+	var pmat := StandardMaterial3D.new()
+	pmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pmat.albedo_color = Color(0.92, 0.96, 1.0)
+	sp.material = pmat
+	snow.mesh = sp
+	snow.position = Vector3(0.0, 14.0, 0.0)
+	add_child(snow)
+
+
+# ---------- CHAPTER 3: BA SING SE (Stepped Earth Kingdom Terraces & Solid Ramparts) ----------
+func _build_ba_sing_se_world(fmat: Material, wall_mat: Material, trim_mat: Material, lcol: Color) -> void:
+	# Wide carved Earth Kingdom stone courtyard (90m x 90m)
+	_add_solid_box(Vector3(0.0, -0.5, 0.0), Vector3(92.0, 1.0, 92.0), fmat)
+
+	# Raised upper Earth Palace terrace (+2.6m) with wide solid ramps on left & right!
+	_add_solid_box(Vector3(0.0, 1.3, -30.0), Vector3(52.0, 2.6, 20.0), fmat)
+	for sx in [-14.0, 14.0]:
+		_add_solid_box(Vector3(sx, 0.8, -16.5), Vector3(9.0, 1.0, 10.0), fmat, Vector3(16.0, 0.0, 0.0))
+
+	# Towering SOLID Ba Sing Se outer walls (impossible to walk through!)
+	for x in [-34.0, -17.0, 0.0, 17.0, 34.0]:
+		_add_solid_box(Vector3(x, 7.5, -46.0), Vector3(16.5, 15.0, 4.0), wall_mat)
+		_add_solid_box(Vector3(x, 15.6, -46.0), Vector3(17.5, 1.4, 5.4), trim_mat)
+	_add_solid_box(Vector3(-46.5, 5.0, 0.0), Vector3(3.0, 10.0, 94.0), wall_mat)
+	_add_solid_box(Vector3(46.5, 5.0, 0.0), Vector3(3.0, 10.0, 94.0), wall_mat)
+	_add_solid_box(Vector3(0.0, 5.0, 46.5), Vector3(94.0, 10.0, 3.0), wall_mat)
+
+	# Solid jade-trimmed stone cover pillars in the courtyard
+	for pos in [Vector3(-15.0, 2.5, -2.0), Vector3(15.0, 2.5, -2.0), Vector3(-15.0, 2.5, 14.0), Vector3(15.0, 2.5, 14.0)]:
+		_add_solid_cyl(pos, 1.3, 1.5, 5.0, wall_mat, 8)
+		_add_solid_box(pos + Vector3(0.0, 2.7, 0.0), Vector3(3.2, 0.5, 3.2), trim_mat)
+
+	# Warm festival Chinese lantern arches
 	for i in 8:
 		var a := TAU * float(i) / 8.0
 		var arch := JapaneseTheme.make_lantern_arch(14.0, 6.4, lcol)
 		add_child(arch)
-		arch.position = Vector3(sin(a) * 30.0, 0.0, cos(a) * 30.0)
+		arch.position = Vector3(sin(a) * 32.0, 0.0, cos(a) * 32.0)
 		arch.rotation.y = a
 
-	# Epic Moonlit Ancient World landmarks
-	_build_giant_spirit_tree(Vector3(44.0, 0.0, -52.0), chapter_idx)
-	_build_floating_islands()
-	_build_hillside_city(Vector3(-72.0, 0.0, -44.0), trim_mat)
-	_build_distant_waterfall_citadel(Vector3(-12.0, 0.0, -96.0), wall_mat, trim_mat)
 
-	# Chapter-specific nation architecture
-	var cid := str(ch["id"])
-	if cid == "air_temple":
-		_build_air_temple(wall_mat, trim_mat)
-	elif cid == "republic_city":
-		_build_republic_city(wall_mat, trim_mat)
-	elif cid == "water_tribe":
-		_build_water_tribe(wall_mat, trim_mat)
-	elif cid == "ba_sing_se":
-		_build_ba_sing_se(wall_mat, trim_mat)
-	else:
-		_build_fire_nation(wall_mat, trim_mat)
+# ---------- CHAPTER 4: FIRE NATION CAPITAL (Volcanic Obsidian Arena & Molten Lava Caldera) ----------
+func _build_fire_nation_world(fmat: Material, wall_mat: Material, trim_mat: Material, lcol: Color) -> void:
+	# Glowing molten lava caldera floor below!
+	var lava := MeshInstance3D.new()
+	var lm := BoxMesh.new()
+	lm.size = Vector3(260.0, 0.5, 260.0)
+	lava.mesh = lm
+	var lmat := StandardMaterial3D.new()
+	lmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	lmat.albedo_color = Color(0.92, 0.24, 0.05)
+	lava.material_override = lmat
+	lava.position = Vector3(0.0, -3.0, 0.0)
+	add_child(lava)
+
+	# Dark volcanic obsidian Royal Agni Kai arena plateau (74m x 74m)
+	_add_solid_box(Vector3(0.0, -0.5, 0.0), Vector3(74.0, 1.0, 74.0), fmat)
+	# Solid obsidian curb walls around the lava edge so you don't accidentally slide off
+	for side in [
+		[Vector3(0.0, 0.7, -37.2), Vector3(75.0, 1.4, 1.2)],
+		[Vector3(0.0, 0.7, 37.2),  Vector3(75.0, 1.4, 1.2)],
+		[Vector3(-37.2, 0.7, 0.0), Vector3(1.2, 1.4, 75.0)],
+		[Vector3(37.2, 0.7, 0.0),  Vector3(1.2, 1.4, 75.0)],
+	]:
+		_add_solid_box(side[0], side[1], wall_mat)
+
+	# Stepped solid obsidian royal throne staircase at the north end
+	for s in 4:
+		_add_solid_box(Vector3(0.0, 0.4 + float(s) * 0.7, -26.0 - float(s) * 2.5), Vector3(26.0, 0.7, 3.0), wall_mat)
+	_add_solid_box(Vector3(0.0, 7.0, -40.0), Vector3(28.0, 14.0, 10.0), wall_mat)
+	_add_solid_box(Vector3(0.0, 14.8, -40.0), Vector3(32.0, 1.6, 12.0), trim_mat)
+
+	# Towering crimson Torii gate & imperial crimson lanterns
+	var gate := JapaneseTheme._make_torii_gate()
+	add_child(gate)
+	gate.position = Vector3(0.0, 0.0, -22.0)
+	gate.scale = Vector3.ONE * 1.45
+
+	for i in 8:
+		var a := TAU * float(i) / 8.0
+		var arch := JapaneseTheme.make_lantern_arch(13.0, 6.2, lcol)
+		add_child(arch)
+		arch.position = Vector3(sin(a) * 31.0, 0.0, cos(a) * 31.0)
+		arch.rotation.y = a
+
+	# Rising volcanic fire embers!
+	var embers := CPUParticles3D.new()
+	embers.amount = 75
+	embers.lifetime = 5.0
+	embers.preprocess = 2.5
+	embers.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	embers.emission_box_extents = Vector3(44.0, 1.0, 44.0)
+	embers.direction = Vector3(0.1, 1.0, 0.0)
+	embers.spread = 22.0
+	embers.gravity = Vector3(0.0, 0.6, 0.0)
+	embers.initial_velocity_min = 1.6
+	embers.initial_velocity_max = 3.5
+	var esp := SphereMesh.new()
+	esp.radius = 0.07
+	esp.height = 0.14
+	var emat := StandardMaterial3D.new()
+	emat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	emat.albedo_color = Color(1.0, 0.55, 0.12)
+	esp.material = emat
+	embers.mesh = esp
+	embers.position = Vector3(0.0, -1.5, 0.0)
+	add_child(embers)
+
+
+# ---------- CHAPTER 5: REPUBLIC CITY (Moonlit Harbor Promenade & Art-Deco Skyline) ----------
+func _build_republic_city_world(fmat: Material, wall_mat: Material, trim_mat: Material, lcol: Color) -> void:
+	# Moonlit bay water surrounding the harbor promenade
+	var bay := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(260.0, 0.5, 260.0)
+	bay.mesh = bm
+	var bmat := StandardMaterial3D.new()
+	bmat.albedo_color = Color(0.05, 0.10, 0.20)
+	bmat.roughness = 0.12
+	bay.material_override = bmat
+	bay.position = Vector3(0.0, -2.2, 0.0)
+	add_child(bay)
+
+	# Grand Republic City Harbor Promenade (84m x 84m) with solid stone railings
+	_add_solid_box(Vector3(0.0, -0.5, 0.0), Vector3(84.0, 1.0, 84.0), fmat)
+	for side in [
+		[Vector3(0.0, 0.6, -42.2), Vector3(85.0, 1.2, 1.0)],
+		[Vector3(0.0, 0.6, 42.2),  Vector3(85.0, 1.2, 1.0)],
+		[Vector3(-42.2, 0.6, 0.0), Vector3(1.0, 1.2, 85.0)],
+		[Vector3(42.2, 0.6, 0.0),  Vector3(1.0, 1.2, 85.0)],
+	]:
+		_add_solid_box(side[0], side[1], wall_mat)
+
+	# Solid Art-Deco golden-topped pillars on the plaza
+	var gold := StandardMaterial3D.new()
+	gold.albedo_color = Color(0.88, 0.72, 0.28)
+	gold.metallic = 0.55
+	gold.roughness = 0.35
+	for pos in [Vector3(-18.0, 3.0, -14.0), Vector3(18.0, 3.0, -14.0), Vector3(-18.0, 3.0, 14.0), Vector3(18.0, 3.0, 14.0)]:
+		_add_solid_cyl(pos, 1.2, 1.4, 6.0, wall_mat, 10)
+		_add_solid_cyl(pos + Vector3(0.0, 3.4, 0.0), 0.3, 1.5, 1.4, gold, 10)
+
+	# Distant illuminated Republic City Art-Deco skyline towers across the bay
+	var towers := [
+		Vector3(-44, 18, -68), Vector3(-22, 24, -74), Vector3(0, 30, -78),
+		Vector3(22, 22, -74), Vector3(44, 17, -68),
+	]
+	for tpos in towers:
+		var t := MeshInstance3D.new()
+		var tbm := BoxMesh.new()
+		tbm.size = Vector3(10.0, tpos.y * 2.0, 10.0)
+		t.mesh = tbm
+		t.material_override = wall_mat
+		t.position = tpos
+		add_child(t)
+		var dome := MeshInstance3D.new()
+		var dm := SphereMesh.new()
+		dm.radius = 4.5
+		dm.height = 6.5
+		dome.mesh = dm
+		dome.material_override = gold
+		dome.position = Vector3(tpos.x, tpos.y * 2.0, tpos.z)
+		add_child(dome)
+
+	# Golden harbor lantern arches
+	for i in 8:
+		var a := TAU * float(i) / 8.0
+		var arch := JapaneseTheme.make_lantern_arch(14.0, 6.4, lcol)
+		add_child(arch)
+		arch.position = Vector3(sin(a) * 32.0, 0.0, cos(a) * 32.0)
+		arch.rotation.y = a
 
 
 func _build_giant_spirit_tree(pos: Vector3, idx: int) -> void:

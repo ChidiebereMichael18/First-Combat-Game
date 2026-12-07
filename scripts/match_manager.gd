@@ -267,6 +267,7 @@ func _configure(f: Node, team: int, element: int) -> void:
 		f.call("_update_hp_bar")
 	if f is Node3D:
 		JapaneseTheme.style_fighter(f as Node3D, element)
+		JapaneseTheme.equip_nation_gear(f as Node3D, element)
 
 
 func _spawn(path: String, scene: Node, team: int, pos: Vector3, look_at_pos: Vector3) -> Node:

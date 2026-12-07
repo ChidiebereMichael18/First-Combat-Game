@@ -1,10 +1,11 @@
 extends Control
 
 const ELEMENTS := [
-	{"name": "AIR", "desc": "Fast and slippery", "color": Color(0.45, 0.62, 0.82)},
-	{"name": "WATER", "desc": "Control and ice", "color": Color(0.2, 0.45, 0.85)},
-	{"name": "EARTH", "desc": "Heavy and tough", "color": Color(0.55, 0.42, 0.25)},
-	{"name": "FIRE", "desc": "Burst damage", "color": Color(0.85, 0.35, 0.12)},
+	{"name": "AIR", "desc": "Fast & agile", "color": Color(0.45, 0.62, 0.82)},
+	{"name": "WATER", "desc": "Control & ice", "color": Color(0.2, 0.45, 0.85)},
+	{"name": "EARTH", "desc": "Heavy & tough", "color": Color(0.55, 0.42, 0.25)},
+	{"name": "FIRE", "desc": "Burst & lightning", "color": Color(0.85, 0.35, 0.12)},
+	{"name": "METAL", "desc": "Blades & steel", "color": Color(0.42, 0.48, 0.56)},
 ]
 const DIFFICULTIES := ["Easy", "Normal", "Hard"]
 
@@ -152,7 +153,7 @@ func _build_character() -> void:
 	box.add_child(row)
 	for i in ELEMENTS.size():
 		var e: Dictionary = ELEMENTS[i]
-		var b := UiKit.button("%s\n%s" % [e["name"], e["desc"]], _pick_element.bind(i), e["color"], Vector2(200, 120), 20)
+		var b := UiKit.button("%s\n%s" % [e["name"], e["desc"]], _pick_element.bind(i), e["color"], Vector2(165, 115), 18)
 		row.add_child(b)
 		el_buttons.append(b)
 	box.add_child(UiKit.label("Character", 22))
