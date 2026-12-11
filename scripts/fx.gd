@@ -792,31 +792,245 @@ static func fire_jets() -> Node3D:
 	return holder
 
 
+static var _water_ribbon_mat_cache: ShaderMaterial = null
+static var _water_core_mat_cache: ShaderMaterial = null
+
+static func _water_ribbon_mat(scroll := 3.2, is_core := false) -> Material:
+	if is_core and _water_core_mat_cache != null:
+		return _water_core_mat_cache
+	if not is_core and _water_ribbon_mat_cache != null:
+		return _water_ribbon_mat_cache
+	if ResourceLoader.exists("res://scripts/water_ribbon.gdshader"):
+		var sh: Shader = load("res://scripts/water_ribbon.gdshader")
+		if sh != null:
+			var sm := ShaderMaterial.new()
+			sm.shader = sh
+			sm.set_shader_parameter("scroll_speed", scroll)
+			if is_core:
+				sm.set_shader_parameter("deep_color", Color(0.10, 0.62, 0.96, 0.78))
+				sm.set_shader_parameter("foam_color", Color(0.88, 0.98, 1.0, 0.92))
+				sm.set_shader_parameter("tip_fade", 0.25)
+				_water_core_mat_cache = sm
+			else:
+				_water_ribbon_mat_cache = sm
+			return sm
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = Color(0.32, 0.82, 1.0, 0.72)
+	return m
+
+
+static func _water_helix_ribbon_mesh(height := 1.0, bot_r := 0.72, top_r := 0.85, turns := 1.15, width := 0.16, segs := 28) -> ArrayMesh:
+	# Tall spiraling anime-style water whip coiling upward and tapering to a sharp white-foam tip
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in segs:
+		var u0 := float(i) / float(segs)
+		var u1 := float(i + 1) / float(segs)
+		var a0 := u0 * TAU * turns
+		var a1 := u1 * TAU * turns
+		# Flare slightly wider near mid-upper section like a dynamic Avatar water spout
+		var r0 := lerpf(bot_r, top_r, u0) + sin(u0 * PI) * 0.22
+		var r1 := lerpf(bot_r, top_r, u1) + sin(u1 * PI) * 0.22
+		var y0 := u0 * height
+		var y1 := u1 * height
+		# Taper cleanly to a razor-sharp whip tip at the top
+		var w0 := width * sin(pow(u0, 0.75) * PI)
+		var w1 := width * sin(pow(u1, 0.75) * PI)
+
+		var c0 := Vector3(cos(a0) * r0, y0, sin(a0) * r0)
+		var c1 := Vector3(cos(a1) * r1, y1, sin(a1) * r1)
+		var rad0 := Vector3(cos(a0), 0.18, sin(a0)).normalized()
+		var rad1 := Vector3(cos(a1), 0.18, sin(a1)).normalized()
+
+		var p0_in := c0 - rad0 * w0
+		var p0_out := c0 + rad0 * w0 + Vector3(0.0, w0 * 0.55, 0.0)
+		var p1_in := c1 - rad1 * w1
+		var p1_out := c1 + rad1 * w1 + Vector3(0.0, w1 * 0.55, 0.0)
+
+		st.set_uv(Vector2(u0, 0.0)); st.add_vertex(p0_in)
+		st.set_uv(Vector2(u0, 1.0)); st.add_vertex(p0_out)
+		st.set_uv(Vector2(u1, 1.0)); st.add_vertex(p1_out)
+
+		st.set_uv(Vector2(u0, 0.0)); st.add_vertex(p0_in)
+		st.set_uv(Vector2(u1, 1.0)); st.add_vertex(p1_out)
+		st.set_uv(Vector2(u1, 0.0)); st.add_vertex(p1_in)
+	return st.commit()
+
+
 static func water_column() -> Node3D:
+	# Avatar / Flowbound-style surging water spout: translucent cyan core + 4 spiraling white-foam water whips!
 	var holder := Node3D.new()
+	var spout := Node3D.new()
+	holder.add_child(spout)
+
+	# Surging inner water column (narrower at top under feet, flared at base)
 	var core := MeshInstance3D.new()
 	var cyl := CylinderMesh.new()
-	cyl.top_radius = 0.45
-	cyl.bottom_radius = 0.55
+	cyl.top_radius = 0.28
+	cyl.bottom_radius = 0.56
 	cyl.height = 1.0
-	cyl.radial_segments = 18
+	cyl.radial_segments = 20
+	cyl.cap_top = false
+	cyl.cap_bottom = false
 	core.mesh = cyl
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.7, 0.9, 1.0, 0.42)
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.roughness = 0.1
-	core.material_override = mat
+	core.material_override = _water_ribbon_mat(3.8, true)
 	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	holder.add_child(core)
-	holder.set_meta("core", core)
+	core.position.y = 0.5
+	spout.add_child(core)
+	var ctw := core.create_tween().set_loops()
+	ctw.tween_property(core, "rotation:y", TAU, 0.75).as_relative()
+
+	# 4 tall spiraling white-tipped water ribbons coiling upward past the bender's feet
+	var rmat := _water_ribbon_mat(3.4, false)
+	for i in 4:
+		var whip := MeshInstance3D.new()
+		var bot_r := 0.52 + float(i % 2) * 0.16
+		var top_r := 0.72 + float(i % 2) * 0.24
+		whip.mesh = _water_helix_ribbon_mesh(1.18, bot_r, top_r, 1.05 + float(i % 2) * 0.25, 0.16, 28)
+		whip.material_override = rmat
+		whip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		whip.rotation.y = TAU * float(i) / 4.0
+		spout.add_child(whip)
+		var tw := whip.create_tween().set_loops()
+		tw.tween_property(whip, "rotation:y", TAU, 0.58 + float(i) * 0.07).as_relative()
+
+	# Swirling seafoam splash rings at the base of the spout
+	for j in 2:
+		var base_r := MeshInstance3D.new()
+		base_r.mesh = _wind_ribbon_mesh(0.75 + float(j) * 0.32, 0.22, 280.0, 20)
+		base_r.material_override = rmat
+		base_r.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		base_r.position.y = 0.08 + float(j) * 0.1
+		base_r.rotation.y = float(j) * PI
+		holder.add_child(base_r)
+		var btw := base_r.create_tween().set_loops()
+		btw.tween_property(base_r, "rotation:y", -TAU if j == 0 else TAU, 0.52 + float(j) * 0.12).as_relative()
+
+	holder.set_meta("spout", spout)
 	return holder
 
 
 static func set_water_column_height(holder: Node3D, h: float) -> void:
-	var core = holder.get_meta("core", null)
-	if core != null and is_instance_valid(core):
-		core.scale.y = h
-		core.position.y = h * 0.5
+	var spout = holder.get_meta("spout", null)
+	if spout != null and is_instance_valid(spout):
+		spout.scale.y = maxf(h, 0.45)
+
+
+static func water_surf() -> Node3D:
+	# Stylized flowing water wave & wake ribbons under the bender's feet while surfing (Shift)
+	var holder := Node3D.new()
+	var rmat := _water_ribbon_mat(4.2, false)
+	var cmat := _water_ribbon_mat(3.6, true)
+
+	# Curved liquid surfboard wave under feet
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var segs := 14
+	for i in segs:
+		var u0 := float(i) / float(segs)
+		var u1 := float(i + 1) / float(segs)
+		var z0 := lerpf(1.35, -1.65, u0)
+		var z1 := lerpf(1.35, -1.65, u1)
+		var y0 := 0.24 * sin(u0 * PI) + (0.28 * pow(1.0 - u0, 2.0))
+		var y1 := 0.24 * sin(u1 * PI) + (0.28 * pow(1.0 - u1, 2.0))
+		var w0 := 0.62 * sin(pow(u0, 0.6) * PI) + 0.12
+		var w1 := 0.62 * sin(pow(u1, 0.6) * PI) + 0.12
+		st.set_uv(Vector2(u0, 0.0)); st.add_vertex(Vector3(-w0, y0, z0))
+		st.set_uv(Vector2(u0, 1.0)); st.add_vertex(Vector3(w0, y0, z0))
+		st.set_uv(Vector2(u1, 1.0)); st.add_vertex(Vector3(w1, y1, z1))
+		st.set_uv(Vector2(u0, 0.0)); st.add_vertex(Vector3(-w0, y0, z0))
+		st.set_uv(Vector2(u1, 1.0)); st.add_vertex(Vector3(w1, y1, z1))
+		st.set_uv(Vector2(u1, 0.0)); st.add_vertex(Vector3(-w1, y1, z1))
+	var wave := MeshInstance3D.new()
+	wave.mesh = st.commit()
+	wave.material_override = cmat
+	wave.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	holder.add_child(wave)
+
+	# 3 swirling seafoam wake ribbons hugging the sides of the wave
+	for k in 3:
+		var rib := MeshInstance3D.new()
+		rib.mesh = _wind_ribbon_mesh(0.68 + float(k) * 0.22, 0.20, 220.0, 18)
+		rib.material_override = rmat
+		rib.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		rib.position = Vector3(0.0, 0.16 + float(k) * 0.08, -0.15 * float(k))
+		rib.rotation_degrees = Vector3(12.0, float(k) * 120.0, -8.0 if k % 2 == 0 else 8.0)
+		holder.add_child(rib)
+		var tw := rib.create_tween().set_loops()
+		tw.tween_property(rib, "rotation:y", TAU if k % 2 == 0 else -TAU, 0.45 + float(k) * 0.08).as_relative()
+
+	return holder
+
+
+static func water_dodge_burst(parent: Node, pos: Vector3) -> void:
+	# Quick swirling anime water-ribbon burst around the bender when dodging (Q)
+	if parent == null or not parent.is_inside_tree():
+		return
+	var holder := Node3D.new()
+	parent.add_child(holder)
+	holder.global_position = pos + Vector3(0.0, 0.85, 0.0)
+	var rmat := _water_ribbon_mat(4.5, false)
+	for i in 3:
+		var mi := MeshInstance3D.new()
+		mi.mesh = _wind_ribbon_mesh(0.95 + float(i) * 0.25, 0.24, 240.0, 18)
+		mi.material_override = rmat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.rotation_degrees = Vector3(lerpf(-25.0, 25.0, float(i) / 2.0), float(i) * 120.0, lerpf(20.0, -20.0, float(i) / 2.0))
+		holder.add_child(mi)
+		var tw := mi.create_tween().set_loops()
+		tw.tween_property(mi, "rotation:y", TAU, 0.34).as_relative()
+	holder.scale = Vector3.ONE * 0.35
+	var mtw := holder.create_tween()
+	mtw.tween_property(holder, "scale", Vector3.ONE * 1.45, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	mtw.tween_property(holder, "scale", Vector3.ONE * 0.05, 0.14)
+	mtw.tween_callback(holder.queue_free)
+	ring(parent, pos + Vector3(0.0, 0.1, 0.0), Color(0.45, 0.88, 1.0, 0.78), 2.6, 0.30)
+
+
+static func to_water_shield(root: Node3D) -> void:
+	# Stylized swirling liquid water dome + orbiting white-foamed water ribbons!
+	for n in root.get_children():
+		if n is CollisionShape3D:
+			continue
+		if n is Node3D:
+			n.visible = false
+
+	var holder := Node3D.new()
+	holder.name = "AvatarWaterShield"
+	holder.position = Vector3(0.0, 1.35, 0.0)
+	root.add_child(holder)
+
+	var dome := MeshInstance3D.new()
+	var sp := SphereMesh.new()
+	sp.radius = 1.9
+	sp.height = 3.1
+	dome.mesh = sp
+	var dmat := StandardMaterial3D.new()
+	dmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	dmat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	dmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	dmat.albedo_color = Color(0.18, 0.68, 0.98, 0.22)
+	dome.material_override = dmat
+	dome.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	holder.add_child(dome)
+
+	var rmat := _water_ribbon_mat(3.6, false)
+	for i in 5:
+		var mi := MeshInstance3D.new()
+		mi.mesh = _wind_ribbon_mesh(1.85, 0.26, 250.0, 20)
+		mi.material_override = rmat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.position.y = lerpf(-0.75, 0.65, float(i) / 4.0)
+		mi.rotation_degrees = Vector3(lerpf(-26.0, 26.0, float(i) / 4.0), float(i) * 72.0, lerpf(16.0, -16.0, float(i) / 4.0))
+		holder.add_child(mi)
+		var tw := mi.create_tween().set_loops()
+		tw.tween_property(mi, "rotation:y", TAU if i % 2 == 0 else -TAU, 0.52 + float(i) * 0.07).as_relative()
+
+	holder.scale = Vector3.ONE * 0.2
+	holder.create_tween().tween_property(holder, "scale", Vector3.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 # ---------- Freeze ----------
@@ -841,6 +1055,8 @@ static func ice_block(target: Node3D, duration: float) -> void:
 	m.position = Vector3(0, 1.2, 0)
 	m.scale = Vector3.ONE * 0.25
 	target.add_child(m)
+	if target.has_node("/root/Audio"):
+		target.get_node("/root/Audio").call("sfx", "iceFreeze", target.global_position, -1.0, 0.05)
 	var tw := m.create_tween()
 	tw.tween_property(m, "scale", Vector3.ONE, 0.15).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw.tween_interval(maxf(duration - 0.15, 0.1))
@@ -852,6 +1068,8 @@ static func _shatter_ice(m: Node3D) -> void:
 		return
 	var pos := m.global_position
 	var parent: Node = m.get_tree().current_scene
+	if m.has_node("/root/Audio"):
+		m.get_node("/root/Audio").call("sfx", "iceCrack", pos, -1.0, 0.08)
 	m.queue_free()
 	if parent != null:
 		burst(parent, pos, 1, true, 1)
@@ -1334,7 +1552,7 @@ static func sky_strike(parent: Node, pos: Vector3, shooter: Node, dmg: float, ra
 	tw.tween_property(l, "light_energy", 0.0, 0.28)
 	tw.tween_callback(l.queue_free)
 	if shooter != null and shooter.has_node("/root/Audio"):
-		shooter.get_node("/root/Audio").call("hit", 3, pos, true)
+		shooter.get_node("/root/Audio").call("sfx", "lightning", pos, 0.0, 0.06, 2.2)
 	explode(parent, pos, radius, dmg, 3, shooter, false)
 	for f in tree.get_nodes_in_group("fighters"):
 		if f == shooter or f.get("dead") or not Teams.is_enemy(shooter, f) or not (f is Node3D):
@@ -1414,7 +1632,7 @@ static func lightning_bolt(parent: Node, start: Vector3, end: Vector3, shooter: 
 	hit_stop(tree, 0.06)
 
 	if shooter != null and shooter.has_node("/root/Audio"):
-		shooter.get_node("/root/Audio").call("hit", 3, end, true)
+		shooter.get_node("/root/Audio").call("sfx", "lightning", end, 0.0, 0.06, 2.2)
 
 
 # ---------- Metalbending (5th Element: Kuvira strips, spinning discs, steel barrage) ----------

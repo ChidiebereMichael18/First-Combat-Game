@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://ukveg6p28y4o"
-path="res://.godot/imported/deflect.wav-47d83972b7f61c2be4272d12277234e6.sample"
+uid="uid://dhobi686xitfm"
+path="res://.godot/imported/air.wav-11a4b8db3619676845952a0c86f4b026.sample"
 
 [deps]
 
-source_file="res://assets/audio/sfx/deflect.wav"
-dest_files=["res://.godot/imported/deflect.wav-47d83972b7f61c2be4272d12277234e6.sample"]
+source_file="res://assets/audio/sfx/air.wav"
+dest_files=["res://.godot/imported/air.wav-11a4b8db3619676845952a0c86f4b026.sample"]
 
 [params]
 

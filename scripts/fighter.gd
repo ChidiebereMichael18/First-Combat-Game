@@ -102,6 +102,7 @@ func _ready() -> void:
 	add_to_group("team_" + str(team))
 	set_meta("team", team)
 	_check_assets()
+	_load_extra_anims()
 	_ensure_bone_markers()
 	var skel_fix: Skeleton3D = model.find_child("Skeleton3D", true, false) as Skeleton3D
 	if skel_fix != null and anim != null:
@@ -120,6 +121,43 @@ func _ready() -> void:
 			anim.get_animation(c).loop_mode = Animation.LOOP_NONE
 	_build_hp_bar()
 	print("FIGHTER ready | team=", team, " element=", element, " scenes=", element_scenes.size(), " hit clip=", _clip(["hit", "hit_reaction"]), " death clip=", _clip(["death", "die"]))
+
+
+func _load_extra_anims() -> void:
+	if anim == null:
+		return
+	var lib: AnimationLibrary = anim.get_animation_library("")
+	if lib == null:
+		lib = AnimationLibrary.new()
+		anim.add_animation_library("", lib)
+	if lib.has_animation("flyingDodge"):
+		return
+	for p in ["res://assets/models/anims/flyingDodge.res", "res://assets/models/FlyingDodge.fbx"]:
+		var path_str: String = str(p)
+		if not ResourceLoader.exists(path_str):
+			continue
+		var res: Resource = load(path_str)
+		if res is Animation:
+			var a := (res as Animation).duplicate() as Animation
+			a.loop_mode = Animation.LOOP_NONE
+			lib.add_animation("flyingDodge", a)
+			break
+		elif res is PackedScene:
+			var inst := (res as PackedScene).instantiate()
+			var ap: AnimationPlayer = inst.find_child("AnimationPlayer", true, false) as AnimationPlayer
+			if ap != null:
+				for an in ap.get_animation_list():
+					if String(an) == "RESET":
+						continue
+					var src_a := ap.get_animation(an)
+					if src_a != null:
+						var dup := src_a.duplicate() as Animation
+						dup.loop_mode = Animation.LOOP_NONE
+						lib.add_animation("flyingDodge", dup)
+						break
+			inst.free()
+			if lib.has_animation("flyingDodge"):
+				break
 
 
 func _ensure_bone_markers() -> void:
@@ -830,9 +868,13 @@ func _spawn_defense() -> void:
 	get_parent().add_child(w)
 	if element == AIR:
 		Fx.to_air_shield(w)
+	elif element == WATER:
+		Fx.to_water_shield(w)
 	var dist: float = w.get("spawn_distance") if "spawn_distance" in w else 2.5
 	w.global_position = global_position + aim * dist
 	w.look_at(w.global_position + aim, Vector3.UP)
+	if has_node("/root/Audio"):
+		get_node("/root/Audio").call("shot", element, w.global_position)
 
 
 func _dodge(threat) -> void:
@@ -845,7 +887,10 @@ func _dodge(threat) -> void:
 	inv = 0.4
 	velocity.y = 4.0
 	model.rotation.y = atan2(side.x, side.z)
-	if anim.has_animation("dodge"):
+	if anim.has_animation("flyingDodge") and randf() < 0.55:
+		current_anim = "flyingDodge"
+		anim.play("flyingDodge", 0.05)
+	elif anim.has_animation("dodge"):
 		current_anim = "dodge"
 		anim.play("dodge", 0.05)
 	else:

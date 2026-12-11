@@ -3,10 +3,10 @@ extends Node
 const SFX_DIR := "res://assets/audio/sfx/"
 const MUSIC_DIR := "res://assets/audio/music/"
 const EXT := [".mp3", ".ogg", ".wav"]
-const MAX_VOICES := 24
-const SHOT := ["air_shot", "water_shot", "rock_shot", "fire_shot", "deflect"]
-const HIT := ["air_hit", "water_hit", "rock_hit", "fire_hit", "deflect"]
-const HIT_STRONG := ["air_hit", "water_hit", "rock_crash", "fire_explosion", "round_gong"]
+const MAX_VOICES := 16
+const SHOT := ["air", "water", "earth", "fire", "earth2"]
+const HIT := ["air", "water2", "earth2", "fire", "earth2"]
+const HIT_STRONG := ["air", "iceCrack", "earth2", "fire", "earth2"]
 
 var cache := {}
 var missing := {}
@@ -62,9 +62,9 @@ func _find_stream(dir: String, n: String) -> AudioStream:
 
 
 # One sound effect. With a position it is 3D (louder when the camera is close).
-func sfx(n: String, pos := Vector3.INF, vol_db := 0.0, pitch_var := 0.08) -> void:
+func sfx(n: String, pos := Vector3.INF, vol_db := 0.0, pitch_var := 0.08, max_dur := 1.4) -> void:
 	var now := Time.get_ticks_msec()
-	if now - int(last_play.get(n, -1000)) < 60:
+	if now - int(last_play.get(n, -1000)) < 120:
 		return                       # no machine-gun repeats of the same sound
 	var s := _find_stream(SFX_DIR, n)
 	if s == null or voices >= MAX_VOICES:
@@ -86,10 +86,24 @@ func sfx(n: String, pos := Vector3.INF, vol_db := 0.0, pitch_var := 0.08) -> voi
 	if p is AudioStreamPlayer3D:
 		p.global_position = pos
 	voices += 1
-	p.finished.connect(func():
-		voices -= 1
-		p.queue_free())
+	var cleaned := [false]
+	var cleanup := func():
+		if cleaned[0]:
+			return
+		cleaned[0] = true
+		voices = maxi(voices - 1, 0)
+		if is_instance_valid(p):
+			p.queue_free()
+	p.finished.connect(cleanup)
 	p.play()
+	# Trim very long ambient-length SFX smoothly so rapid combat stays crisp
+	if max_dur > 0.0 and s.get_length() > max_dur + 0.35:
+		get_tree().create_timer(max_dur).timeout.connect(func():
+			if is_instance_valid(p) and not cleaned[0]:
+				var tw: Tween = p.create_tween()
+				tw.tween_property(p, "volume_db", -32.0, 0.25)
+				tw.tween_callback(cleanup)
+		)
 
 
 func shot(element: int, pos: Vector3) -> void:

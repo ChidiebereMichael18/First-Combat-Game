@@ -41,7 +41,7 @@ func _ready() -> void:
 	GameState.menu_start = "title"
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if has_node("/root/Audio"):
-		get_node("/root/Audio").call("music", "menu_theme")
+		get_node("/root/Audio").call("music", "opening")
 
 
 func _screen(screen_id: String, title: String) -> VBoxContainer:

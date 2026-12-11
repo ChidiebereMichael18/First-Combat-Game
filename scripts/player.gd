@@ -127,6 +127,8 @@ var inv := 0.0                   # invulnerable time left (dodge)
 var dodge_cd := 0.0
 var dodge_t := 0.0
 var dodge_vec := Vector3.ZERO
+var last_dodge_ms := 0
+var dodge_chain := 0
 var touch_mode := false
 var hand_fx: Array = []          # water in the hands and floating in front during water moves
 
@@ -165,6 +167,7 @@ func _ready() -> void:
 	add_to_group("fighters")
 	set_meta("team", 0)
 	_check_assets()
+	_load_extra_anims()
 	_apply_selected_character()
 	_ensure_bone_markers()
 	Fx.setup(element_scenes, defense_scenes)
@@ -199,6 +202,51 @@ func _ready() -> void:
 	spring.add_excluded_object(get_rid())
 	spring.spring_length = cam_min_dist
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _load_extra_anims() -> void:
+	# Auto-register newly dropped Mixamo FBX clips into Anim's AnimationLibrary (no manual .res extraction needed!)
+	var lib: AnimationLibrary = anim.get_animation_library("")
+	if lib == null:
+		lib = AnimationLibrary.new()
+		anim.add_animation_library("", lib)
+	var extras := [
+		["surf", ["res://assets/models/anims/surf.res", "res://assets/models/Skateboarding.fbx"], Animation.LOOP_LINEAR],
+		["flyingDodge", ["res://assets/models/anims/flyingDodge.res", "res://assets/models/FlyingDodge.fbx"], Animation.LOOP_NONE],
+	]
+	for item in extras:
+		var clip_name: String = str(item[0])
+		if lib.has_animation(clip_name):
+			continue
+		var paths: Array = item[1]
+		var loop_m: Animation.LoopMode = item[2]
+		for p in paths:
+			var path_str: String = str(p)
+			if not ResourceLoader.exists(path_str):
+				continue
+			var res: Resource = load(path_str)
+			if res is Animation:
+				var a := (res as Animation).duplicate() as Animation
+				a.loop_mode = loop_m
+				lib.add_animation(clip_name, a)
+				break
+			elif res is PackedScene:
+				var inst := (res as PackedScene).instantiate()
+				var ap: AnimationPlayer = inst.find_child("AnimationPlayer", true, false) as AnimationPlayer
+				if ap != null:
+					for an in ap.get_animation_list():
+						if String(an) == "RESET":
+							continue
+						var src_a := ap.get_animation(an)
+						if src_a != null:
+							var dup := src_a.duplicate() as Animation
+							dup.loop_mode = loop_m
+							lib.add_animation(clip_name, dup)
+							break
+				inst.free()
+				if lib.has_animation(clip_name):
+					break
+	anim.clear_caches()
 
 
 func _apply_selected_character() -> void:
@@ -783,7 +831,7 @@ func _move(delta: float) -> void:
 		dodge_t -= delta
 		velocity.x = dodge_vec.x
 		velocity.z = dodge_vec.z
-		if dodge_t <= 0.0 and busy and current_anim in ["dodge", "Roll", "roll"]:
+		if dodge_t <= 0.0 and busy and current_anim in ["dodge", "flyingDodge", "Roll", "roll"]:
 			busy = false
 			current_anim = ""
 		return
@@ -860,6 +908,8 @@ func _start_lift() -> void:
 	_stop_glide()
 	_cancel_combo()
 	_build_lift_fx()
+	if has_node("/root/Audio"):
+		get_node("/root/Audio").call("shot", element, global_position)
 	Fx.ring(get_parent(), Vector3(global_position.x, lift_base + 0.08, global_position.z), Color(Fx.COLORS[element], 0.55), 2.2, 0.35)
 	add_shake(0.1)
 
@@ -949,6 +999,8 @@ func _start_glide() -> void:
 	gliding = true
 	_cancel_combo()
 	ride_lift = 0.0
+	if has_node("/root/Audio"):
+		get_node("/root/Audio").call("shot", element, global_position)
 	match element:
 		AIR:
 			var sc := Fx.air_scooter()
@@ -956,17 +1008,10 @@ func _start_glide() -> void:
 			ride_lift = 0.65
 			slide_fx = sc
 		WATER:
-			var fx = element_scenes[WATER].instantiate()
-			fx.lifetime = 999.0
-			model.add_child(fx)
-			fx.remove_from_group("projectiles")
-			fx.set_physics_process(false)
-			if fx is Area3D:
-				fx.monitoring = false
-				fx.monitorable = false
-			fx.rotation.y = PI
-			fx.position = Vector3(0, 0.15, 0)
-			slide_fx = fx
+			var ws := Fx.water_surf()
+			model.add_child(ws)
+			ride_lift = 0.35
+			slide_fx = ws
 		EARTH:
 			var scene := _earth_rock_scene()
 			if scene != null:
@@ -1024,25 +1069,39 @@ func _dodge() -> void:
 		dir = _facing()
 	dir = dir.normalized()
 
+	var now_ms := Time.get_ticks_msec()
+	if now_ms - last_dodge_ms > 2600:
+		dodge_chain = 0
+	dodge_chain += 1
+	last_dodge_ms = now_ms
+
+	var horiz_speed := Vector2(velocity.x, velocity.z).length()
+	var use_twirl := anim.has_animation("flyingDodge") and (horiz_speed > 3.2 or not is_on_floor() or (dodge_chain % 2 == 0))
+
 	_stop_glide()
 	_cancel_combo()
 	move_id += 1
-	dodge_vec = dir * dodge_speed
-	dodge_t = dodge_duration
-	inv = dodge_duration + 0.12
+	dodge_vec = dir * (dodge_speed * (1.15 if use_twirl else 1.0))
+	dodge_t = 0.42 if use_twirl else dodge_duration
+	inv = dodge_t + 0.14
 	dodge_cd = dodge_cooldown
+	if use_twirl and is_on_floor():
+		velocity.y = maxf(velocity.y, 3.6)
+	if element == WATER:
+		Fx.water_dodge_burst(get_parent(), global_position)
 	if has_node("/root/Audio"):
-		get_node("/root/Audio").call("sfx", "dodge", global_position, -3.0)
+		get_node("/root/Audio").call("shot", element, global_position)
 	flipping = false
 	jumping = false
 	busy = true
 	model.rotation.y = atan2(dir.x, dir.z)
 
-	var roll_clip := _clip(["dodge", "Roll", "roll"])
+	var roll_clip := "flyingDodge" if use_twirl else _clip(["dodge", "Roll", "roll"])
 	if roll_clip != "":
 		anim.get_animation(roll_clip).loop_mode = Animation.LOOP_NONE
+		anim.speed_scale = 1.0
 		current_anim = roll_clip
-		anim.play(roll_clip, 0.0, 1.5)
+		anim.play(roll_clip, 0.06, 1.35 if use_twirl else 1.5)
 	else:
 		current_anim = ""
 		busy = false
@@ -1324,7 +1383,7 @@ func _guard_start() -> void:
 	_stop_glide()
 	deflect_t = 0.28   # brief perfect-guard window to deflect incoming projectiles back!
 	if has_node("/root/Audio"):
-		get_node("/root/Audio").call("sfx", "guard", global_position, -5.0)
+		get_node("/root/Audio").call("shot", element, global_position)
 	if element == EARTH or element == METAL:
 		if wall_cd > 0.0 or defense_scenes.size() <= element or defense_scenes[element] == null:
 			return
@@ -1407,11 +1466,15 @@ func _spawn_defense() -> void:
 	get_parent().add_child(w)
 	if element == AIR:
 		Fx.to_air_shield(w)
+	elif element == WATER:
+		Fx.to_water_shield(w)
 	elif element == METAL:
 		Fx.tint_metal(w)
 	var dist: float = w.get("spawn_distance") if "spawn_distance" in w else 2.5
 	w.global_position = global_position + aim * dist
 	w.look_at(w.global_position + aim, Vector3.UP)
+	if has_node("/root/Audio"):
+		get_node("/root/Audio").call("shot", element, w.global_position)
 
 
 # ---------- Special (K) ----------
@@ -1456,6 +1519,8 @@ func _special() -> void:
 
 func _metal_special() -> void:
 	var target_pos := _target_point(32.0)
+	if has_node("/root/Audio"):
+		get_node("/root/Audio").call("sfx", "earth2", global_position, 0.0, 0.12, 1.2)
 	Fx.metal_barrage(get_parent(), global_position + Vector3(0.0, 1.5, 0.0), target_pos, self)
 	add_shake(0.22)
 
@@ -1506,6 +1571,8 @@ func _air_tornado() -> void:
 	var aim := _aim_direction()
 	var pos := global_position + aim * 5.0
 	pos.y = floor_y
+	if has_node("/root/Audio"):
+		get_node("/root/Audio").call("sfx", "air", pos, 1.0, 0.06, 2.0)
 	Zone.create(get_parent(), pos, self, AIR, {
 		"duration": 3.5, "radius": 2.8, "height": 5.5, "tick_damage": 8.0,
 		"pull": 4.5, "lift": 4.0, "move_dir": aim, "move_speed": 5.0, "knockdown_end": true}, vis)
@@ -1516,6 +1583,8 @@ func _water_freeze() -> void:
 	var pos := _target_point(25.0)
 	var e := _nearest_enemy()
 	pos.y = e.global_position.y if e != null else floor_y
+	if has_node("/root/Audio"):
+		get_node("/root/Audio").call("sfx", "water", pos, 0.0, 0.06, 1.4)
 	Fx.ring(get_parent(), pos + Vector3(0, 0.08, 0), Color(Fx.COLORS[WATER], 0.55), 2.4, 0.35)
 	Zone.create(get_parent(), pos, self, WATER, {
 		"delay": 0.4, "duration": 1.0, "radius": 2.4, "height": 4.5,
@@ -1559,6 +1628,8 @@ func _earth_monolith_volley(monolith_scene: PackedScene, base_pos: Vector3) -> v
 	monolith.rotation.y = atan2(_aim_direction().x, _aim_direction().z)
 
 	# Rise dramatically out of the floor
+	if has_node("/root/Audio"):
+		get_node("/root/Audio").call("sfx", "earth2", base_pos, 1.0, 0.06, 1.6)
 	var tw := monolith.create_tween()
 	tw.tween_property(monolith, "global_position:y", base_pos.y - 0.1, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	Fx.ring(get_parent(), Vector3(base_pos.x, base_pos.y + 0.08, base_pos.z), Color(Fx.COLORS[EARTH], 0.7), 3.0, 0.35)
@@ -1832,7 +1903,11 @@ func _play(anim_name: String, blend := 0.12, start := 0.0, speed_scale := 1.0) -
 func _update_animation() -> void:
 	if dead or down or busy or landing_busy or flip_busy or frozen > 0.0:
 		return
-	if gliding or _lifted():
+	if gliding:
+		var surf_clip := _clip(["surf", "block", "idle"])
+		_play(surf_clip, 0.12, 0.0, 1.0)
+		return
+	if _lifted():
 		var stance := _clip(["block", "idle"])
 		_play(stance, 0.14, 0.0, 0.65)
 		return
@@ -1927,7 +2002,7 @@ func _on_anim_finished(anim_name: StringName) -> void:
 		jumping = false
 		busy = false
 		current_anim = ""
-	elif n in ["dodge", "Roll", "roll"]:
+	elif n in ["dodge", "flyingDodge", "Roll", "roll"]:
 		dodge_t = 0.0
 		busy = false
 		current_anim = ""

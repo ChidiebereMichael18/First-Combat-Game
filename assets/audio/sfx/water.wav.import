@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://pqo7577hd835"
-path="res://.godot/imported/rock_hit.wav-b81886e29a794a0b80451977cde5cae0.sample"
+uid="uid://do7542nh2af60"
+path="res://.godot/imported/water.wav-9c4b41194b06137c5181704aa20c4c58.sample"
 
 [deps]
 
-source_file="res://assets/audio/sfx/rock_hit.wav"
-dest_files=["res://.godot/imported/rock_hit.wav-b81886e29a794a0b80451977cde5cae0.sample"]
+source_file="res://assets/audio/sfx/water.wav"
+dest_files=["res://.godot/imported/water.wav-9c4b41194b06137c5181704aa20c4c58.sample"]
 
 [params]
 
