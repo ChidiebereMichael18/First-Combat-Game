@@ -93,6 +93,8 @@ var combo_buffered := false      # buffers next click during an attack for snapp
 var down_t := 0.0                # failsafe timer so player can never stay stuck knocked down
 var _surf_spike_t := 0.0
 var _hud_cd_slots: Array = []    # cooldown pills on HUD
+var _hud_el_pills: Array = []    # [1 Air | 2 Water | 3 Earth | 4 Fire] pills
+var _hud_hp_label: Label = null
 var _hud_el_badge: PanelContainer = null
 var _hud_toast: Label = null
 var _hud_hp_fill: StyleBoxFlat = null
@@ -311,72 +313,147 @@ func _attach_bone_marker(skel: Skeleton3D, bone_names: Array, marker_name: Strin
 
 
 func _build_hud() -> void:
-	# Style health bar cleanly
-	var bg := StyleBoxFlat.new()
-	bg.bg_color = Color(0.08, 0.09, 0.13, 0.85)
-	bg.set_corner_radius_all(8)
-	bg.border_color = Color(1, 1, 1, 0.2)
-	bg.set_border_width_all(2)
-	health_bar.add_theme_stylebox_override("background", bg)
+	# Sleek top-left obsidian-and-gold fighter status card (never overlaps top-center scoreboard!)
+	var status_card := PanelContainer.new()
+	status_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	status_card.position = Vector2(16, 14)
+	status_card.custom_minimum_size = Vector2(284, 72)
+	var sc_st := StyleBoxFlat.new()
+	sc_st.bg_color = Color(0.06, 0.08, 0.13, 0.84)
+	sc_st.border_color = Color(0.92, 0.76, 0.38, 0.45)
+	sc_st.set_border_width_all(2)
+	sc_st.set_corner_radius_all(12)
+	sc_st.shadow_color = Color(0.0, 0.0, 0.0, 0.45)
+	sc_st.shadow_size = 10
+	sc_st.shadow_offset = Vector2(0, 4)
+	sc_st.content_margin_left = 12
+	sc_st.content_margin_right = 12
+	sc_st.content_margin_top = 10
+	sc_st.content_margin_bottom = 10
+	status_card.add_theme_stylebox_override("panel", sc_st)
+	$HUD.add_child(status_card)
 
+	var sc_vb := VBoxContainer.new()
+	sc_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sc_vb.add_theme_constant_override("separation", 6)
+	status_card.add_child(sc_vb)
+
+	# Re-parent & style health_bar inside the status card with crisp HP numbers
+	if health_bar.get_parent() != null:
+		health_bar.get_parent().remove_child(health_bar)
+	health_bar.custom_minimum_size = Vector2(256, 22)
+	health_bar.show_percentage = false
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(0.04, 0.05, 0.09, 0.92)
+	bg.set_corner_radius_all(7)
+	bg.border_color = Color(0.95, 0.82, 0.48, 0.35)
+	bg.set_border_width_all(1)
+	health_bar.add_theme_stylebox_override("background", bg)
 	_hud_hp_fill = StyleBoxFlat.new()
-	_hud_hp_fill.bg_color = Color(0.26, 0.84, 0.45)
+	_hud_hp_fill.bg_color = Color(0.22, 0.82, 0.44)
 	_hud_hp_fill.set_corner_radius_all(6)
 	health_bar.add_theme_stylebox_override("fill", _hud_hp_fill)
+	sc_vb.add_child(health_bar)
 
-	# Element badge + controls
-	element_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	element_label.position = Vector2(20, 74)
-	element_label.add_theme_font_size_override("font_size", 15)
-	element_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
-	element_label.add_theme_constant_override("outline_size", 3)
-	$HUD.add_child(element_label)
+	_hud_hp_label = Label.new()
+	_hud_hp_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud_hp_label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_hud_hp_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hud_hp_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_hud_hp_label.add_theme_font_size_override("font_size", 12)
+	_hud_hp_label.add_theme_color_override("font_color", Color(1, 1, 1))
+	_hud_hp_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	_hud_hp_label.add_theme_constant_override("outline_size", 3)
+	health_bar.add_child(_hud_hp_label)
 
-	# Flow / Chi meter right below HealthBar
+	# Flow / Chi row
+	var flow_row := HBoxContainer.new()
+	flow_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	flow_row.add_theme_constant_override("separation", 8)
+	sc_vb.add_child(flow_row)
+
 	_hud_flow_bar = ProgressBar.new()
 	_hud_flow_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_hud_flow_bar.position = Vector2(20, 50)
-	_hud_flow_bar.size = Vector2(240, 16)
+	_hud_flow_bar.custom_minimum_size = Vector2(168, 12)
+	_hud_flow_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_hud_flow_bar.max_value = 100.0
 	_hud_flow_bar.value = 0.0
 	_hud_flow_bar.show_percentage = false
 	var fbg := StyleBoxFlat.new()
-	fbg.bg_color = Color(0.08, 0.09, 0.14, 0.82)
-	fbg.set_corner_radius_all(6)
+	fbg.bg_color = Color(0.04, 0.05, 0.09, 0.92)
+	fbg.set_corner_radius_all(5)
 	_hud_flow_bar.add_theme_stylebox_override("background", fbg)
 	var ffill := StyleBoxFlat.new()
-	ffill.bg_color = Color(0.45, 0.72, 1.0)
+	ffill.bg_color = Color(0.32, 0.72, 1.0)
 	ffill.set_corner_radius_all(5)
 	_hud_flow_bar.add_theme_stylebox_override("fill", ffill)
-	$HUD.add_child(_hud_flow_bar)
+	flow_row.add_child(_hud_flow_bar)
 
 	_hud_flow_label = Label.new()
 	_hud_flow_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_hud_flow_label.position = Vector2(268, 47)
 	_hud_flow_label.text = "FLOW 0%"
-	_hud_flow_label.add_theme_font_size_override("font_size", 14)
+	_hud_flow_label.add_theme_font_size_override("font_size", 12)
 	_hud_flow_label.add_theme_color_override("font_color", Color(0.75, 0.90, 1.0))
 	_hud_flow_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
 	_hud_flow_label.add_theme_constant_override("outline_size", 3)
-	$HUD.add_child(_hud_flow_label)
+	flow_row.add_child(_hud_flow_label)
 
-	# Toast label (DEFLECT!, etc.)
+	# 4 Sleek Element Switcher Pills right under the status card
+	var pill_row := HBoxContainer.new()
+	pill_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pill_row.position = Vector2(16, 92)
+	pill_row.add_theme_constant_override("separation", 6)
+	$HUD.add_child(pill_row)
+
+	_hud_el_pills.clear()
+	var el_pal := [Color(0.55, 0.78, 0.95), Color(0.18, 0.64, 0.98), Color(0.76, 0.58, 0.28), Color(0.96, 0.36, 0.14)]
+	for i in 4:
+		var p := PanelContainer.new()
+		p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		p.custom_minimum_size = Vector2(66, 24)
+		var pst := StyleBoxFlat.new()
+		pst.bg_color = Color(0.06, 0.08, 0.13, 0.78)
+		pst.border_color = Color(1, 1, 1, 0.16)
+		pst.set_border_width_all(1)
+		pst.set_corner_radius_all(6)
+		pst.content_margin_left = 6
+		pst.content_margin_right = 6
+		p.add_theme_stylebox_override("panel", pst)
+		var lbl := Label.new()
+		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		lbl.text = "%d %s" % [i + 1, element_names[i].to_upper()]
+		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		lbl.add_theme_font_size_override("font_size", 11)
+		p.add_child(lbl)
+		pill_row.add_child(p)
+		_hud_el_pills.append({"panel": p, "style": pst, "label": lbl, "color": el_pal[i]})
+
+	# Keep element_label hidden unless needed (e.g. death restart prompt)
+	element_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	element_label.position = Vector2(16, 122)
+	element_label.add_theme_font_size_override("font_size", 14)
+	element_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.92))
+	element_label.add_theme_constant_override("outline_size", 3)
+	$HUD.add_child(element_label)
+
+	# Toast label (DEFLECT!, AVATAR FLOW!, LIGHTNING!, etc.)
 	_hud_toast = Label.new()
 	_hud_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud_toast.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	_hud_toast.offset_top = -120
+	_hud_toast.offset_top = -125
 	_hud_toast.offset_bottom = -70
-	_hud_toast.offset_left = -160
-	_hud_toast.offset_right = 160
+	_hud_toast.offset_left = -200
+	_hud_toast.offset_right = 200
 	_hud_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_hud_toast.add_theme_font_size_override("font_size", 32)
-	_hud_toast.add_theme_color_override("font_color", Color(1.0, 0.95, 0.55))
-	_hud_toast.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
-	_hud_toast.add_theme_constant_override("outline_size", 5)
+	_hud_toast.add_theme_font_size_override("font_size", 34)
+	_hud_toast.add_theme_color_override("font_color", Color(1.0, 0.94, 0.52))
+	_hud_toast.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.92))
+	_hud_toast.add_theme_constant_override("outline_size", 6)
 	_hud_toast.modulate.a = 0.0
 	$HUD.add_child(_hud_toast)
 
-	# Crisp Flowbound-style center aiming crosshair
+	# Crisp center aiming crosshair
 	var ch_center := CenterContainer.new()
 	ch_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ch_center.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -393,12 +470,12 @@ func _build_hud() -> void:
 	_hud_crosshair.add_theme_stylebox_override("panel", _hud_cross_style)
 	ch_center.add_child(_hud_crosshair)
 
-	# Bottom-center ability cooldown bar
+	# Bottom-center modern action bar (6 sculpted tiles with keycap badges + element accent bars)
 	var bar_holder := CenterContainer.new()
 	bar_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bar_holder.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	bar_holder.offset_top = -76
-	bar_holder.offset_bottom = -16
+	bar_holder.offset_top = -82
+	bar_holder.offset_bottom = -14
 	$HUD.add_child(bar_holder)
 
 	var row := HBoxContainer.new()
@@ -408,44 +485,71 @@ func _build_hud() -> void:
 
 	_hud_cd_slots.clear()
 	for spec in [
-		{"key": "LMB / J", "name": "Light"},
-		{"key": "RMB / H", "name": "Heavy"},
-		{"key": "K",       "name": "Special"},
-		{"key": "F",       "name": "Guard"},
-		{"key": "Q",       "name": "Dodge"},
+		{"key": "LMB / J", "name": "LIGHT"},
+		{"key": "RMB / H", "name": "HEAVY"},
+		{"key": "K",       "name": "SPECIAL"},
+		{"key": "F",       "name": "SHIELD"},
+		{"key": "Q",       "name": "DODGE"},
+		{"key": "SHIFT",   "name": "SURF"},
 	]:
 		var panel := PanelContainer.new()
 		panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		panel.custom_minimum_size = Vector2(104, 52)
+		panel.custom_minimum_size = Vector2(96, 58)
 		var st := StyleBoxFlat.new()
-		st.bg_color = Color(0.09, 0.11, 0.16, 0.82)
-		st.set_corner_radius_all(8)
-		st.border_color = Color(1, 1, 1, 0.22)
+		st.bg_color = Color(0.06, 0.08, 0.13, 0.86)
+		st.set_corner_radius_all(10)
+		st.border_color = Color(0.92, 0.76, 0.38, 0.40)
 		st.set_border_width_all(2)
+		st.border_width_bottom = 4
+		st.shadow_color = Color(0.0, 0.0, 0.0, 0.45)
+		st.shadow_size = 8
+		st.shadow_offset = Vector2(0, 3)
+		st.content_margin_left = 6
+		st.content_margin_right = 6
+		st.content_margin_top = 5
+		st.content_margin_bottom = 5
 		panel.add_theme_stylebox_override("panel", st)
 
 		var vb := VBoxContainer.new()
 		vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		vb.alignment = BoxContainer.ALIGNMENT_CENTER
+		vb.add_theme_constant_override("separation", 3)
 		panel.add_child(vb)
 
 		var title := Label.new()
 		title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		title.text = spec["name"]
 		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		title.add_theme_font_size_override("font_size", 14)
+		title.add_theme_font_size_override("font_size", 13)
+		title.add_theme_color_override("font_color", Color(0.97, 0.96, 0.92))
+		title.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+		title.add_theme_constant_override("outline_size", 2)
 		vb.add_child(title)
 
+		var key_pill := PanelContainer.new()
+		key_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var kp_st := StyleBoxFlat.new()
+		kp_st.bg_color = Color(0.14, 0.17, 0.24, 0.9)
+		kp_st.set_corner_radius_all(5)
+		kp_st.content_margin_left = 6
+		kp_st.content_margin_right = 6
+		kp_st.content_margin_top = 1
+		kp_st.content_margin_bottom = 1
+		key_pill.add_theme_stylebox_override("panel", kp_st)
 		var sub := Label.new()
 		sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		sub.text = spec["key"]
 		sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		sub.add_theme_font_size_override("font_size", 12)
-		sub.add_theme_color_override("font_color", Color(0.75, 0.82, 0.92))
-		vb.add_child(sub)
+		sub.add_theme_font_size_override("font_size", 11)
+		sub.add_theme_color_override("font_color", Color(0.86, 0.92, 1.0))
+		key_pill.add_child(sub)
+		var kc := CenterContainer.new()
+		kc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		kc.add_child(key_pill)
+		vb.add_child(kc)
 
 		row.add_child(panel)
-		_hud_cd_slots.append({"panel": panel, "style": st, "sub": sub, "key": spec["key"]})
+		_hud_cd_slots.append({"panel": panel, "style": st, "sub": sub, "key": spec["key"], "title": title})
 
 
 func _show_toast(msg: String, col := Color(1.0, 0.95, 0.55)) -> void:
@@ -462,35 +566,41 @@ func _show_toast(msg: String, col := Color(1.0, 0.95, 0.55)) -> void:
 func _update_hud() -> void:
 	if _hud_hp_fill != null:
 		var r := clampf(health / maxf(max_health, 1.0), 0.0, 1.0)
-		_hud_hp_fill.bg_color = Color(0.26, 0.84, 0.45) if r > 0.5 else (Color(0.95, 0.72, 0.2) if r > 0.25 else Color(0.92, 0.25, 0.22))
+		_hud_hp_fill.bg_color = Color(0.22, 0.82, 0.44) if r > 0.5 else (Color(0.95, 0.72, 0.2) if r > 0.25 else Color(0.92, 0.24, 0.22))
+	if _hud_hp_label != null:
+		_hud_hp_label.text = "%d / %d HP" % [int(ceil(health)), int(max_health)]
 	if _hud_flow_bar != null:
 		_hud_flow_bar.value = flow
 	if _hud_flow_label != null:
 		if flow >= 100.0:
 			_hud_flow_label.text = "FLOW READY [E]"
-			_hud_flow_label.add_theme_color_override("font_color", Color(1.0, 0.94, 0.48))
+			_hud_flow_label.add_theme_color_override("font_color", Color(1.0, 0.92, 0.42))
 		else:
 			_hud_flow_label.text = "FLOW %d%%" % int(flow)
-			_hud_flow_label.add_theme_color_override("font_color", Color(0.75, 0.90, 1.0))
-	if _hud_cd_slots.size() < 5:
+			_hud_flow_label.add_theme_color_override("font_color", Color(0.76, 0.90, 1.0))
+	if _hud_cd_slots.size() < 6:
 		return
 	var el_col: Color = Fx.COLORS[element] if element >= 0 and element < Fx.COLORS.size() else Color.WHITE
-	var cds := [light_cd, heavy_cd, special_cd, wall_cd, dodge_cd]
-	for i in 5:
+	var cds := [light_cd, heavy_cd, special_cd, wall_cd, dodge_cd, 0.0]
+	for i in 6:
 		var slot: Dictionary = _hud_cd_slots[i]
 		var cd: float = cds[i]
 		var st: StyleBoxFlat = slot["style"]
 		var sub: Label = slot["sub"]
+		if i == 2:
+			sub.text = "K / G" if (element == FIRE and cd <= 0.05) else (("%.1fs" % cd) if cd > 0.05 else str(slot["key"]))
 		if cd > 0.05:
-			st.border_color = Color(0.4, 0.42, 0.48, 0.4)
-			st.bg_color = Color(0.06, 0.07, 0.1, 0.65)
+			st.border_color = Color(0.38, 0.40, 0.46, 0.35)
+			st.bg_color = Color(0.05, 0.06, 0.09, 0.65)
 			sub.text = "%.1fs" % cd
-			sub.add_theme_color_override("font_color", Color(0.95, 0.55, 0.45))
+			sub.add_theme_color_override("font_color", Color(0.98, 0.54, 0.42))
 		else:
-			st.border_color = Color(el_col, 0.75)
-			st.bg_color = Color(0.11, 0.13, 0.19, 0.85)
-			sub.text = slot["key"]
-			sub.add_theme_color_override("font_color", Color(0.85, 0.92, 1.0))
+			var active_surf := (i == 5 and gliding)
+			st.border_color = Color(1.0, 0.88, 0.42, 0.95) if active_surf else Color(el_col, 0.78)
+			st.bg_color = Color(el_col.r * 0.25, el_col.g * 0.25, el_col.b * 0.25, 0.88) if active_surf else Color(0.07, 0.09, 0.15, 0.86)
+			if i != 2:
+				sub.text = str(slot["key"])
+			sub.add_theme_color_override("font_color", Color(0.90, 0.95, 1.0))
 
 
 # Fills any empty slot in the scene lists from your scene files, and prints what it found
@@ -1132,9 +1242,17 @@ func _set_element(i: int) -> void:
 
 
 func _update_element_label() -> void:
-	element_label.text = "Element: %s   [1 Air | 2 Water | 3 Earth | 4 Fire]   Shift: Surf   F: Deflect/Wall" % element_names[element]
-	if element >= 0 and element < Fx.COLORS.size():
-		element_label.add_theme_color_override("font_color", Fx.COLORS[element].lightened(0.25))
+	element_label.text = ""
+	for i in _hud_el_pills.size():
+		var item: Dictionary = _hud_el_pills[i]
+		var pst: StyleBoxFlat = item["style"]
+		var lbl: Label = item["label"]
+		var col: Color = item["color"]
+		var active := (i == element)
+		pst.bg_color = Color(col.r * 0.36, col.g * 0.36, col.b * 0.36, 0.94) if active else Color(0.06, 0.08, 0.13, 0.68)
+		pst.border_color = Color(0.98, 0.84, 0.42, 0.95) if active else Color(1, 1, 1, 0.14)
+		pst.set_border_width_all(2 if active else 1)
+		lbl.add_theme_color_override("font_color", Color(1.0, 0.98, 0.92) if active else Color(0.68, 0.72, 0.80))
 
 
 func _chest_pos(side := 0.0) -> Vector3:

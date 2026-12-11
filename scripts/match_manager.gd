@@ -31,12 +31,30 @@ func _ready() -> void:
 	hud.visible = false
 	layer.add_child(hud)
 
-	top_label = UiKit.label("", 24)
-	top_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	top_label.offset_top = 8
-	top_label.offset_bottom = 46
+	var top_wrap := CenterContainer.new()
+	top_wrap.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	top_wrap.offset_top = 10
+	top_wrap.offset_bottom = 52
+	top_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(top_wrap)
+
+	var top_pill := PanelContainer.new()
+	top_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var tp_st := StyleBoxFlat.new()
+	tp_st.bg_color = Color(0.06, 0.08, 0.13, 0.84)
+	tp_st.border_color = Color(0.92, 0.76, 0.38, 0.50)
+	tp_st.set_border_width_all(2)
+	tp_st.set_corner_radius_all(12)
+	tp_st.content_margin_left = 22
+	tp_st.content_margin_right = 22
+	tp_st.content_margin_top = 6
+	tp_st.content_margin_bottom = 6
+	top_pill.add_theme_stylebox_override("panel", tp_st)
+	top_wrap.add_child(top_pill)
+
+	top_label = UiKit.label("", 20, Color(0.98, 0.94, 0.84))
 	top_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hud.add_child(top_label)
+	top_pill.add_child(top_label)
 
 	banner = UiKit.label("", 76)
 	banner.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -409,17 +427,20 @@ func _banner(text: String, color: Color, time: float) -> void:
 
 func _overlay(title: String, subtitle: String, buttons: Array) -> Control:
 	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.7)
+	dim.color = Color(0.02, 0.03, 0.06, 0.74)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.add_child(center)
+	var card := UiKit.card(44, 32)
+	center.add_child(card)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 14)
-	center.add_child(box)
-	box.add_child(UiKit.label(title, 64, Color(1.0, 0.8, 0.3)))
+	card.add_child(box)
+	box.add_child(UiKit.label(title, 48, Color(0.99, 0.84, 0.38)))
 	if subtitle != "":
-		box.add_child(UiKit.label(subtitle, 28))
+		box.add_child(UiKit.label(subtitle, 22, Color(0.86, 0.90, 0.96)))
+	box.add_child(UiKit.divider(320.0))
 	for b in buttons:
-		box.add_child(UiKit.button(b[0], b[1]))
+		box.add_child(UiKit.button(b[0], b[1], Color(0.16, 0.22, 0.34), Vector2(300, 54), 21))
 	return dim
