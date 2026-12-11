@@ -214,7 +214,11 @@ func _load_extra_anims() -> void:
 		anim.add_animation_library("", lib)
 	var extras := [
 		["surf", ["res://assets/models/anims/surf.res", "res://assets/models/Skateboarding.fbx"], Animation.LOOP_LINEAR],
+		["floating", ["res://assets/models/anims/floating.res", "res://assets/models/Floating.fbx"], Animation.LOOP_LINEAR],
 		["flyingDodge", ["res://assets/models/anims/flyingDodge.res", "res://assets/models/FlyingDodge.fbx"], Animation.LOOP_NONE],
+		["punch2", ["res://assets/models/anims/punch2.res", "res://assets/models/punch2.fbx"], Animation.LOOP_NONE],
+		["stomp", ["res://assets/models/anims/stomp.res", "res://assets/models/Stomp.fbx"], Animation.LOOP_NONE],
+		["flyingKick", ["res://assets/models/anims/flyingKick.res", "res://assets/models/FlyingKick.fbx", "res://assets/models/flyingKick.fbx", "res://assets/models/SpinningKick.fbx"], Animation.LOOP_NONE],
 	]
 	for item in extras:
 		var clip_name: String = str(item[0])
@@ -1185,18 +1189,18 @@ func _dodge() -> void:
 	dodge_chain += 1
 	last_dodge_ms = now_ms
 
-	var horiz_speed := Vector2(velocity.x, velocity.z).length()
-	var use_twirl := anim.has_animation("flyingDodge") and (horiz_speed > 3.2 or not is_on_floor() or (dodge_chain % 2 == 0))
+	var roll_clip := _clip(["flyingDodge", "flip"])
+	var use_twirl := (roll_clip == "flyingDodge")
 
 	_stop_glide()
 	_cancel_combo()
 	move_id += 1
-	dodge_vec = dir * (dodge_speed * (1.15 if use_twirl else 1.0))
+	dodge_vec = dir * (dodge_speed * (1.18 if use_twirl else 1.05))
 	dodge_t = 0.42 if use_twirl else dodge_duration
-	inv = dodge_t + 0.14
+	inv = dodge_t + 0.16
 	dodge_cd = dodge_cooldown
-	if use_twirl and is_on_floor():
-		velocity.y = maxf(velocity.y, 3.6)
+	if is_on_floor():
+		velocity.y = maxf(velocity.y, 3.6 if use_twirl else 2.4)
 	if element == WATER:
 		Fx.water_dodge_burst(get_parent(), global_position)
 	if has_node("/root/Audio"):
@@ -1206,12 +1210,11 @@ func _dodge() -> void:
 	busy = true
 	model.rotation.y = atan2(dir.x, dir.z)
 
-	var roll_clip := "flyingDodge" if use_twirl else _clip(["dodge", "Roll", "roll"])
 	if roll_clip != "":
 		anim.get_animation(roll_clip).loop_mode = Animation.LOOP_NONE
 		anim.speed_scale = 1.0
 		current_anim = roll_clip
-		anim.play(roll_clip, 0.06, 1.35 if use_twirl else 1.5)
+		anim.play(roll_clip, 0.05, 1.35 if use_twirl else 1.45)
 	else:
 		current_anim = ""
 		busy = false
@@ -1261,7 +1264,10 @@ func _chest_pos(side := 0.0) -> Vector3:
 
 
 func _foot_pos() -> Vector3:
-	return foot.global_position if foot != null else _chest_pos()
+	var p := foot.global_position if foot != null else _chest_pos()
+	# Keep kick-launched blasts (especially large Fire wheels) safely above the floor so they never clip & die on spawn!
+	p.y = maxf(p.y, global_position.y + 1.18)
+	return p + _aim_direction() * 0.55
 
 
 func _nearest_enemy() -> Node3D:
@@ -1375,14 +1381,18 @@ func _combo_step() -> void:
 
 	var events := []
 	var rel: Array = step["releases"]
+	var clip_name: String = str(step["clip"])
+	var use_frac: bool = bool(step.get("release_frac", false))
+	var clip_len := anim.get_animation(clip_name).length if anim.has_animation(clip_name) else 1.0
 	for i in rel.size():
-		events.append([rel[i], _step_hit.bind(step, i == rel.size() - 1)])
+		var rt: float = float(rel[i]) * clip_len if use_frac else float(rel[i])
+		events.append([rt, _step_hit.bind(step, i == rel.size() - 1)])
 
 	var use_water_fx: bool = element == WATER
 	if use_water_fx:
-		_water_hands(true, str(step["clip"]) == "waterBend")
+		_water_hands(true, clip_name == "waterBend")
 
-	var finished: bool = await _run_move(step["clip"], step["start"], step["end"], events, float(step.get("speed", 1.0)))
+	var finished: bool = await _run_move(clip_name, float(step["start"]), float(step["end"]), events, float(step.get("speed", 1.0)))
 	if use_water_fx:
 		_water_hands(false)
 	if not finished:
@@ -1390,15 +1400,9 @@ func _combo_step() -> void:
 		return
 	in_combo = false
 	last_step_end_ms = Time.get_ticks_msec()
-	if combo_buffered and not dead and not down and not guarding and frozen <= 0.0:
-		combo_buffered = false
-		_combo_step()
-	if combo_buffered and not dead and not down and not guarding and frozen <= 0.0:
-		combo_buffered = false
-		light_cd = 0.0
-		_combo_step()
 	if combo_buffered and not dead and not down and not guarding and not gliding and frozen <= 0.0:
 		combo_buffered = false
+		light_cd = 0.0
 		_combo_step()
 
 
@@ -1711,23 +1715,27 @@ func _fire_rocket() -> void:
 	add_shake(0.18)
 
 
-# Earth Special: raises a giant Big Rock 1B monolith out of the floor and rapid-fires boulders out of it until it crumbles!
+# Earth Special (K): Seismic Stomp -> rolling floor trail of jagged rocks that pushes & knocks down enemies!
 func _earth_stone_crush() -> void:
-	var monolith_scene: PackedScene = Fx.big_rock_scene if Fx.big_rock_scene != null else _earth_rock_scene()
-	if monolith_scene == null or get_parent() == null:
-		return
-
 	var aim := _aim_direction()
-	var mono_pos := global_position + aim * 3.0
-	mono_pos.y = floor_y
-
-	var c := _earth_cast_clip()
-	if c[0] != "":
-		var ok: bool = await _run_move(c[0], c[1], c[3], [[c[2], _earth_monolith_volley.bind(monolith_scene, mono_pos)]], 1.15)
-		if not ok or dead:
-			return
+	model.rotation.y = atan2(aim.x, aim.z)
+	if anim.has_animation("stomp"):
+		var s_len := anim.get_animation("stomp").length
+		var impact_t := clampf(s_len * 0.42, 0.22, 0.55)
+		await _run_move("stomp", 0.0, minf(s_len, 1.15), [[impact_t, func():
+			Fx.earth_stomp_trail(get_parent(), Vector3(global_position.x, floor_y, global_position.z), aim, self, 1.0)
+			add_shake(0.24)
+		]], 1.2)
 	else:
-		_earth_monolith_volley(monolith_scene, mono_pos)
+		var c := _earth_cast_clip()
+		if c[0] != "":
+			await _run_move(c[0], c[1], c[3], [[c[2], func():
+				Fx.earth_stomp_trail(get_parent(), Vector3(global_position.x, floor_y, global_position.z), aim, self, 1.0)
+				add_shake(0.24)
+			]], 1.15)
+		else:
+			Fx.earth_stomp_trail(get_parent(), Vector3(global_position.x, floor_y, global_position.z), aim, self, 1.0)
+			add_shake(0.24)
 
 
 func _earth_monolith_volley(monolith_scene: PackedScene, base_pos: Vector3) -> void:
@@ -2026,8 +2034,8 @@ func _update_animation() -> void:
 		_play(surf_clip, 0.12, 0.0, 1.0)
 		return
 	if _lifted():
-		var stance := _clip(["block", "idle"])
-		_play(stance, 0.14, 0.0, 0.65)
+		var stance := _clip(["floating", "block", "idle"])
+		_play(stance, 0.14, 0.0, 0.85)
 		return
 
 	if not is_on_floor():

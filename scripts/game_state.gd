@@ -7,9 +7,8 @@ const ROUNDS_TO_WIN := 2
 
 # Edit these to your real arena files. Arenas whose file doesn't exist are hidden from the menu.
 const ARENAS := [
-	{"name": "Arena 1", "path": "res://scenes/arena.tscn"},
-	{"name": "Arena 2", "path": "res://scenes/arena2.tscn"},
-	{"name": "Arena 3", "path": "res://scenes/arena3.tscn"},
+	{"name": "Waterfall Courtyard", "path": "res://scenes/arena2.tscn"},
+	{"name": "Temple Stage",        "path": "res://scenes/arena3.tscn"},
 ]
 
 const CHARACTERS := [
@@ -64,7 +63,8 @@ func arena_paths() -> Array:
 
 
 func current_arena_path() -> String:
-	return ARENAS[arena_index]["path"]
+	var idx := clampi(arena_index, 0, ARENAS.size() - 1)
+	return ARENAS[idx]["path"]
 
 
 func reset_match() -> void:

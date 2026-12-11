@@ -22,10 +22,13 @@ const CHAPTERS := [
 		"wall_color": Color(0.46, 0.42, 0.38),
 		"lantern_color": Color(1.0, 0.72, 0.24),
 		"guards": [
-			{"name": "Air Nomad Acolyte", "element": 0, "hp": 115.0, "diff": 0, "model": 4},
-			{"name": "Temple Wind Monk", "element": 0, "hp": 120.0, "diff": 1, "model": 4},
+			{"name": "Gate Wind Acolyte", "element": 0, "hp": 115.0, "diff": 0, "model": 4, "role": "vanguard", "pos": Vector3(-7.0, 0.2, -10.0), "aggro": 28.0},
+			{"name": "Courtyard Flanker", "element": 0, "hp": 110.0, "diff": 1, "model": 4, "role": "flanker", "pos": Vector3(11.0, 0.2, -16.0), "aggro": 28.0},
+			{"name": "West Corner Sentinel", "element": 0, "hp": 120.0, "diff": 1, "model": 4, "role": "sentinel", "pos": Vector3(-20.0, 0.2, -38.0), "aggro": 30.0},
+			{"name": "East Corner Sentinel", "element": 0, "hp": 120.0, "diff": 1, "model": 4, "role": "sentinel", "pos": Vector3(20.0, 0.2, -40.0), "aggro": 30.0},
+			{"name": "Sanctum Air Master", "element": 0, "hp": 135.0, "diff": 1, "model": 4, "role": "flanker", "pos": Vector3(0.0, 0.2, -62.0), "aggro": 32.0},
 		],
-		"boss": {"name": "Master Tenzin", "element": 0, "hp": 250.0, "diff": 1, "scale": 1.10, "model": 4},
+		"boss": {"name": "Master Tenzin", "element": 0, "hp": 260.0, "diff": 1, "scale": 1.10, "model": 4, "role": "boss"},
 	},
 	{
 		"id": "water_tribe",
@@ -39,11 +42,13 @@ const CHAPTERS := [
 		"wall_color": Color(0.48, 0.70, 0.86),
 		"lantern_color": Color(0.42, 0.84, 1.00),
 		"guards": [
-			{"name": "Ice Wall Sentinel", "element": 1, "hp": 130.0, "diff": 1, "model": 0},
-			{"name": "Glacier Waterbender", "element": 1, "hp": 130.0, "diff": 1, "model": 0},
-			{"name": "Northern Tide Guard", "element": 1, "hp": 125.0, "diff": 1, "model": 0},
+			{"name": "Ice Gate Guard", "element": 1, "hp": 125.0, "diff": 1, "model": 0, "role": "vanguard", "pos": Vector3(-8.0, 0.2, -10.0), "aggro": 28.0},
+			{"name": "Glacier Skirmisher", "element": 1, "hp": 120.0, "diff": 1, "model": 0, "role": "flanker", "pos": Vector3(12.0, 0.2, -16.0), "aggro": 28.0},
+			{"name": "West Ice Sentinel", "element": 1, "hp": 130.0, "diff": 1, "model": 0, "role": "sentinel", "pos": Vector3(-20.0, 0.2, -38.0), "aggro": 30.0},
+			{"name": "East Ice Sentinel", "element": 1, "hp": 130.0, "diff": 1, "model": 0, "role": "sentinel", "pos": Vector3(20.0, 0.2, -40.0), "aggro": 30.0},
+			{"name": "Oasis Tide Captain", "element": 1, "hp": 145.0, "diff": 1, "model": 0, "role": "vanguard", "pos": Vector3(0.0, 0.2, -62.0), "aggro": 32.0},
 		],
-		"boss": {"name": "Chief Unalaq", "element": 1, "hp": 300.0, "diff": 1, "scale": 1.14, "model": 0},
+		"boss": {"name": "Chief Unalaq", "element": 1, "hp": 310.0, "diff": 1, "scale": 1.14, "model": 0, "role": "boss"},
 	},
 	{
 		"id": "ba_sing_se",
@@ -57,11 +62,13 @@ const CHAPTERS := [
 		"wall_color": Color(0.35, 0.33, 0.28),
 		"lantern_color": Color(0.95, 0.44, 0.14),
 		"guards": [
-			{"name": "Dai Li Agent", "element": 2, "hp": 135.0, "diff": 1, "model": 2},
-			{"name": "Earth Wall Guard", "element": 2, "hp": 135.0, "diff": 1, "model": 2},
-			{"name": "Royal Earth Soldier", "element": 2, "hp": 135.0, "diff": 1, "model": 2},
+			{"name": "Outer Wall Soldier", "element": 2, "hp": 135.0, "diff": 1, "model": 2, "role": "vanguard", "pos": Vector3(-8.0, 0.2, -10.0), "aggro": 28.0},
+			{"name": "Dai Li Flanker", "element": 2, "hp": 125.0, "diff": 1, "model": 2, "role": "flanker", "pos": Vector3(12.0, 0.2, -18.0), "aggro": 28.0},
+			{"name": "West Corner Sentinel", "element": 2, "hp": 140.0, "diff": 1, "model": 2, "role": "sentinel", "pos": Vector3(-20.0, 0.2, -38.0), "aggro": 30.0},
+			{"name": "East Corner Sentinel", "element": 2, "hp": 140.0, "diff": 1, "model": 2, "role": "sentinel", "pos": Vector3(20.0, 0.2, -40.0), "aggro": 30.0},
+			{"name": "Royal Earth Captain", "element": 2, "hp": 155.0, "diff": 1, "model": 2, "role": "vanguard", "pos": Vector3(0.0, 0.2, -62.0), "aggro": 32.0},
 		],
-		"boss": {"name": "General Fong", "element": 2, "hp": 340.0, "diff": 1, "scale": 1.15, "model": 2},
+		"boss": {"name": "General Fong", "element": 2, "hp": 350.0, "diff": 1, "scale": 1.15, "model": 2, "role": "boss"},
 	},
 	{
 		"id": "fire_nation",
@@ -75,11 +82,13 @@ const CHAPTERS := [
 		"wall_color": Color(0.26, 0.14, 0.14),
 		"lantern_color": Color(0.98, 0.18, 0.10),
 		"guards": [
-			{"name": "Imperial Fire Guard", "element": 3, "hp": 145.0, "diff": 1, "model": 1},
-			{"name": "Royal Fire Knight", "element": 3, "hp": 145.0, "diff": 1, "model": 3},
-			{"name": "Flame Captain", "element": 3, "hp": 160.0, "diff": 2, "model": 1},
+			{"name": "Imperial Gate Guard", "element": 3, "hp": 145.0, "diff": 1, "model": 1, "role": "vanguard", "pos": Vector3(-8.0, 0.2, -10.0), "aggro": 28.0},
+			{"name": "Royal Flame Flanker", "element": 3, "hp": 135.0, "diff": 1, "model": 3, "role": "flanker", "pos": Vector3(12.0, 0.2, -18.0), "aggro": 28.0},
+			{"name": "West Tower Sentinel", "element": 3, "hp": 145.0, "diff": 1, "model": 1, "role": "sentinel", "pos": Vector3(-20.0, 0.2, -38.0), "aggro": 30.0},
+			{"name": "East Tower Sentinel", "element": 3, "hp": 145.0, "diff": 1, "model": 3, "role": "sentinel", "pos": Vector3(20.0, 0.2, -40.0), "aggro": 30.0},
+			{"name": "Obsidian Flame Captain", "element": 3, "hp": 165.0, "diff": 2, "model": 3, "role": "flanker", "pos": Vector3(0.0, 0.2, -62.0), "aggro": 32.0},
 		],
-		"boss": {"name": "Fire Lord Ozai", "element": 3, "hp": 400.0, "diff": 2, "scale": 1.18, "model": 3},
+		"boss": {"name": "Fire Lord Ozai", "element": 3, "hp": 410.0, "diff": 2, "scale": 1.18, "model": 3, "role": "boss"},
 	},
 	{
 		"id": "republic_city",
@@ -93,10 +102,13 @@ const CHAPTERS := [
 		"wall_color": Color(0.24, 0.28, 0.36),
 		"lantern_color": Color(0.98, 0.62, 0.18),
 		"guards": [
-			{"name": "Task Force Sentinel", "element": 1, "hp": 150.0, "diff": 1, "model": 0},
-			{"name": "Harbor Water Guard", "element": 1, "hp": 150.0, "diff": 2, "model": 1},
+			{"name": "Harbor Gate Guard", "element": 1, "hp": 145.0, "diff": 1, "model": 0, "role": "vanguard", "pos": Vector3(-8.0, 0.2, -10.0), "aggro": 28.0},
+			{"name": "Task Force Flanker", "element": 1, "hp": 140.0, "diff": 2, "model": 0, "role": "flanker", "pos": Vector3(12.0, 0.2, -18.0), "aggro": 28.0},
+			{"name": "West Dock Sentinel", "element": 1, "hp": 150.0, "diff": 1, "model": 0, "role": "sentinel", "pos": Vector3(-20.0, 0.2, -38.0), "aggro": 30.0},
+			{"name": "East Dock Sentinel", "element": 1, "hp": 150.0, "diff": 2, "model": 0, "role": "sentinel", "pos": Vector3(20.0, 0.2, -40.0), "aggro": 30.0},
+			{"name": "Plaza Task Captain", "element": 1, "hp": 170.0, "diff": 2, "model": 0, "role": "vanguard", "pos": Vector3(0.0, 0.2, -62.0), "aggro": 32.0},
 		],
-		"boss": {"name": "Commander Tarlokk", "element": 1, "hp": 420.0, "diff": 2, "scale": 1.15, "model": 0},
+		"boss": {"name": "Commander Tarlokk", "element": 1, "hp": 430.0, "diff": 2, "scale": 1.15, "model": 0, "role": "boss"},
 	},
 ]
 
@@ -199,8 +211,12 @@ func _start_guard_wave() -> void:
 	total_wave = guards.size()
 	for i in guards.size():
 		var g: Dictionary = guards[i]
-		var angle := lerpf(-0.55, 0.55, float(i) / maxf(float(guards.size() - 1), 1.0))
-		var pos := Vector3(sin(angle) * 14.0, 0.2, -14.0 + absf(sin(angle)) * 3.0)
+		var pos: Vector3
+		if g.has("pos"):
+			pos = g["pos"]
+		else:
+			var angle := lerpf(-0.55, 0.55, float(i) / maxf(float(guards.size() - 1), 1.0))
+			pos = Vector3(sin(angle) * 14.0, 0.2, -14.0 + absf(sin(angle)) * 3.0)
 		var f := _spawn_enemy(g, pos)
 		if f != null:
 			active_enemies.append(f)
@@ -211,7 +227,10 @@ func _start_boss_wave() -> void:
 	active_enemies.clear()
 	var ch: Dictionary = CHAPTERS[chapter_idx]
 	var b: Dictionary = ch["boss"]
-	var pos := Vector3(0.0, 0.2, -15.0)
+	var boss_z := -155.0
+	if player != null and is_instance_valid(player):
+		boss_z = clampf(player.global_position.z - 26.0, -175.0, -36.0)
+	var pos := Vector3(0.0, 0.2, boss_z)
 	boss_node = _spawn_enemy(b, pos)
 	if boss_node != null:
 		active_enemies.append(boss_node)
@@ -252,10 +271,14 @@ func _spawn_enemy(cfg: Dictionary, pos: Vector3) -> Node3D:
 	f.set("difficulty", int(cfg.get("diff", 1)))
 	f.set("max_health", float(cfg.get("hp", 150.0)))
 	f.set("respawn_after", 0.0)
+	f.set("ai_role", str(cfg.get("role", "vanguard")))
+	f.set("aggro_radius", float(cfg.get("aggro", 0.0)))
 	f.position = pos
 	add_child(f)
 	f.set_meta("team", 1)
 	f.set("health", float(cfg.get("hp", 150.0)))
+	f.set("post_pos", pos)
+	f.set("alerted", float(cfg.get("aggro", 0.0)) <= 0.0)
 	if cfg.has("scale"):
 		f.scale = Vector3.ONE * float(cfg["scale"])
 	if f.has_method("_update_hp_bar"):
@@ -328,8 +351,12 @@ func _add_solid_cyl(pos: Vector3, top_r: float, bot_r: float, height: float, mat
 	return sb
 
 
-# ---------- 3D Unique Moonlit Story Worlds (ZERO reuse — each nation has its own architecture & solid collision!) ----------
+# ---------- 3D Unique Moonlit Story Worlds (Handcrafted East Asian Architecture + Real Photogrammetry Cliffs) ----------
 func _build_environment(ch: Dictionary) -> void:
+	StoryEnv.build_chapter(self, ch, chapter_idx)
+
+
+func _legacy_build_environment_unused(ch: Dictionary) -> void:
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-34.0, 28.0, 0.0)
 	sun.light_color = Color(0.74, 0.84, 1.0)
@@ -357,6 +384,87 @@ func _build_environment(ch: Dictionary) -> void:
 		_build_fire_nation_world(fmat, wall_mat, trim_mat, lcol)
 	else:
 		_build_republic_city_world(fmat, wall_mat, trim_mat, lcol)
+	_build_tactical_compound_extension(fmat, wall_mat, trim_mat, lcol)
+
+
+# Expands every chapter into a massive multi-zone stronghold: Outer Gate -> Corner Guard Courtyard -> Inner Boss Sanctum!
+func _build_tactical_compound_extension(fmat: Material, wall_mat: Material, trim_mat: Material, lcol: Color) -> void:
+	# Huge seamless northern compound floor (74m wide x 72m deep, from z=-20 to z=-92)
+	_add_solid_box(Vector3(0.0, -0.5, -56.0), Vector3(74.0, 1.0, 72.0), fmat)
+
+	# Perimeter fortress walls enclosing the expanded compound so nobody falls out
+	_add_solid_box(Vector3(-37.0, 3.0, -56.0), Vector3(2.0, 6.0, 72.0), wall_mat)
+	_add_solid_box(Vector3(37.0, 3.0, -56.0), Vector3(2.0, 6.0, 72.0), wall_mat)
+	_add_solid_box(Vector3(0.0, 3.5, -92.0), Vector3(76.0, 7.0, 2.5), wall_mat)
+	_add_solid_box(Vector3(0.0, 7.2, -92.0), Vector3(76.0, 0.7, 3.2), trim_mat)
+
+	# 1. Grand Fortress Archway Gate at z=-24 separating Outer Approach from Corner Guard Courtyard
+	for s in [-1.0, 1.0]:
+		_add_solid_box(Vector3(s * 22.0, 3.0, -24.0), Vector3(28.0, 6.0, 2.2), wall_mat)
+		_add_solid_cyl(Vector3(s * 8.5, 4.5, -24.0), 0.9, 1.05, 9.0, trim_mat, 12)
+	_add_solid_box(Vector3(0.0, 8.8, -24.0), Vector3(22.0, 1.4, 2.8), trim_mat)
+
+	# 2. West & East L-Shaped Corner Guard Bunkers (z=-38, x=±20) where Corner Sentinels take cover!
+	for s in [-1.0, 1.0]:
+		_add_solid_box(Vector3(s * 18.0, 1.25, -34.0), Vector3(8.5, 2.5, 1.2), wall_mat)
+		_add_solid_box(Vector3(s * 18.0, 2.6, -34.0), Vector3(8.8, 0.3, 1.4), trim_mat)
+		_add_solid_box(Vector3(s * 14.2, 1.25, -39.0), Vector3(1.2, 2.5, 9.0), wall_mat)
+		_add_solid_box(Vector3(s * 14.2, 2.6, -39.0), Vector3(1.4, 0.3, 9.2), trim_mat)
+
+	# 3. Mid-Courtyard Tactical Cover Pillars & Flanking Lanes (z=-46)
+	for x_off in [-9.0, 0.0, 9.0]:
+		_add_solid_box(Vector3(x_off, 1.5, -47.0), Vector3(2.8, 3.0, 2.4), wall_mat)
+		_add_solid_box(Vector3(x_off, 3.1, -47.0), Vector3(3.1, 0.35, 2.7), trim_mat)
+
+	# 4. 4 Corner Watchtowers with glowing nation lanterns
+	for tx in [-31.0, 31.0]:
+		for tz in [-34.0, -70.0]:
+			_add_solid_box(Vector3(tx, 4.5, tz), Vector3(6.5, 9.0, 6.5), wall_mat)
+			_add_solid_box(Vector3(tx, 9.3, tz), Vector3(8.2, 0.9, 8.2), trim_mat)
+			var beacon := OmniLight3D.new()
+			beacon.light_color = lcol
+			beacon.light_energy = 2.6
+			beacon.omni_range = 22.0
+			beacon.position = Vector3(tx, 10.6, tz)
+			add_child(beacon)
+
+	# 5. Inner Sanctum Boss Shrine Dais at z=-82
+	_add_solid_box(Vector3(0.0, 0.8, -83.0), Vector3(22.0, 1.6, 10.0), wall_mat)
+	_add_solid_box(Vector3(0.0, 1.7, -83.0), Vector3(22.4, 0.3, 10.4), trim_mat)
+	for sx in [-8.0, 8.0]:
+		_add_solid_cyl(Vector3(sx, 5.2, -85.0), 0.75, 0.9, 8.0, trim_mat, 12)
+		var sl := OmniLight3D.new()
+		sl.light_color = lcol
+		sl.light_energy = 3.0
+		sl.omni_range = 24.0
+		sl.position = Vector3(sx, 7.5, -83.0)
+		add_child(sl)
+
+	# 6. Lantern-lined Causeway Pillars leading all the way into the Inner Sanctum
+	var lamp_mat := StandardMaterial3D.new()
+	lamp_mat.albedo_color = lcol.lightened(0.25)
+	lamp_mat.emission_enabled = true
+	lamp_mat.emission = lcol
+	lamp_mat.emission_energy_multiplier = 2.2
+	for lz in [-28.0, -42.0, -56.0, -70.0]:
+		for s in [-1.0, 1.0]:
+			var post := MeshInstance3D.new()
+			var pm := CylinderMesh.new()
+			pm.top_radius = 0.12
+			pm.bottom_radius = 0.16
+			pm.height = 4.6
+			post.mesh = pm
+			post.material_override = wall_mat
+			post.position = Vector3(s * 11.5, 2.3, lz)
+			add_child(post)
+			var orb := MeshInstance3D.new()
+			var sm := SphereMesh.new()
+			sm.radius = 0.34
+			sm.height = 0.68
+			orb.mesh = sm
+			orb.material_override = lamp_mat
+			orb.position = Vector3(s * 11.5, 4.75, lz)
+			add_child(orb)
 
 	# Add solid tactical cover barricades & flanking walls across every chapter's combat zone
 	_add_tactical_barricades(wall_mat, trim_mat)

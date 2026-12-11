@@ -91,6 +91,11 @@ var kill_y := -1000.0      # below this height he is dead
 var hand_fx: Array = []
 var ground_y := 0.0        # height of the ground he last stood on
 var was_floor := true
+var ai_role := "vanguard"  # "sentinel" (corner/post guard), "flanker" (agile runner), "vanguard", "boss"
+var aggro_radius := 0.0    # 0 = always active (Versus); >0 = stands guard until player approaches or attacks
+var alerted := true
+var post_pos := Vector3.ZERO
+var reposition_t := 0.0    # forces realistic running/flanking/dodging between bursts instead of spamming!
 
 
 func _ready() -> void:
@@ -111,6 +116,8 @@ func _ready() -> void:
 	Fx.setup(element_scenes, defense_scenes)
 	health = max_health
 	spawn_pos = global_position
+	post_pos = global_position
+	alerted = (aggro_radius <= 0.0)
 	ground_y = global_position.y
 	kill_y = global_position.y - fall_depth
 	for c in ["block", "idle", "run", "walk"]:
@@ -130,34 +137,44 @@ func _load_extra_anims() -> void:
 	if lib == null:
 		lib = AnimationLibrary.new()
 		anim.add_animation_library("", lib)
-	if lib.has_animation("flyingDodge"):
-		return
-	for p in ["res://assets/models/anims/flyingDodge.res", "res://assets/models/FlyingDodge.fbx"]:
-		var path_str: String = str(p)
-		if not ResourceLoader.exists(path_str):
+	var extras := [
+		["flyingDodge", ["res://assets/models/anims/flyingDodge.res", "res://assets/models/FlyingDodge.fbx"]],
+		["punch2", ["res://assets/models/anims/punch2.res", "res://assets/models/punch2.fbx"]],
+		["stomp", ["res://assets/models/anims/stomp.res", "res://assets/models/Stomp.fbx"]],
+		["flyingKick", ["res://assets/models/anims/flyingKick.res", "res://assets/models/FlyingKick.fbx", "res://assets/models/flyingKick.fbx", "res://assets/models/SpinningKick.fbx"]],
+	]
+	for item in extras:
+		var clip_name: String = str(item[0])
+		if lib.has_animation(clip_name):
 			continue
-		var res: Resource = load(path_str)
-		if res is Animation:
-			var a := (res as Animation).duplicate() as Animation
-			a.loop_mode = Animation.LOOP_NONE
-			lib.add_animation("flyingDodge", a)
-			break
-		elif res is PackedScene:
-			var inst := (res as PackedScene).instantiate()
-			var ap: AnimationPlayer = inst.find_child("AnimationPlayer", true, false) as AnimationPlayer
-			if ap != null:
-				for an in ap.get_animation_list():
-					if String(an) == "RESET":
-						continue
-					var src_a := ap.get_animation(an)
-					if src_a != null:
-						var dup := src_a.duplicate() as Animation
-						dup.loop_mode = Animation.LOOP_NONE
-						lib.add_animation("flyingDodge", dup)
-						break
-			inst.free()
-			if lib.has_animation("flyingDodge"):
+		var paths: Array = item[1]
+		for p in paths:
+			var path_str: String = str(p)
+			if not ResourceLoader.exists(path_str):
+				continue
+			var res: Resource = load(path_str)
+			if res is Animation:
+				var a := (res as Animation).duplicate() as Animation
+				a.loop_mode = Animation.LOOP_NONE
+				lib.add_animation(clip_name, a)
 				break
+			elif res is PackedScene:
+				var inst := (res as PackedScene).instantiate()
+				var ap: AnimationPlayer = inst.find_child("AnimationPlayer", true, false) as AnimationPlayer
+				if ap != null:
+					for an in ap.get_animation_list():
+						if String(an) == "RESET":
+							continue
+						var src_a := ap.get_animation(an)
+						if src_a != null:
+							var dup := src_a.duplicate() as Animation
+							dup.loop_mode = Animation.LOOP_NONE
+							lib.add_animation(clip_name, dup)
+							break
+				inst.free()
+				if lib.has_animation(clip_name):
+					break
+	anim.clear_caches()
 
 
 func _ensure_bone_markers() -> void:
@@ -312,6 +329,7 @@ func _physics_process(delta: float) -> void:
 	down_immune = maxf(0.0, down_immune - delta)
 	inv = maxf(0.0, inv - delta)
 	stun = maxf(0.0, stun - delta)
+	reposition_t = maxf(0.0, reposition_t - delta)
 	flinch = move_toward(flinch, 0.0, delta * 2.5)
 
 	if not is_on_floor():
@@ -360,6 +378,19 @@ func _physics_process(delta: float) -> void:
 	to.y = 0.0
 	var dist := to.length()
 	var dir := to / dist if dist > 0.01 else Vector3.FORWARD
+
+	# Guard / Sentinel awareness: wait at corner post until player enters sight range or attacks!
+	if not alerted:
+		if dist <= aggro_radius:
+			alerted = true
+			_alert_nearby_allies(20.0)
+		else:
+			velocity.x = move_toward(velocity.x, 0.0, 20.0 * delta)
+			velocity.z = move_toward(velocity.z, 0.0, 20.0 * delta)
+			_slide_with_knock(delta)
+			_check_landing()
+			_update_animation()
+			return
 	if dist > 0.1:
 		model.rotation.y = lerp_angle(model.rotation.y, atan2(dir.x, dir.z), 10.0 * delta)
 	if not flipping:
@@ -400,30 +431,83 @@ func _slide_with_knock(delta: float) -> void:
 	knock *= exp(-6.0 * delta)
 
 
-# ---------- Deciding what to do ----------
+func _alert_nearby_allies(radius := 22.0) -> void:
+	for f in get_tree().get_nodes_in_group("fighters"):
+		if f == self or not is_instance_valid(f) or f.get("dead"):
+			continue
+		if int(f.get_meta("team", -1)) == team:
+			if global_position.distance_to(f.global_position) <= radius:
+				f.set("alerted", true)
+
+
+# ---------- Deciding what to do (Avatar Tactical AI: move, dodge, shield, flank — not mindless spam!) ----------
 func _think(dist: float, d: Dictionary) -> void:
-	# 1. react to incoming shots: block or dodge
+	# 1. React to incoming shots: smart Avatar defense (dodge twirl or elemental shield!)
 	var threat = _find_threat()
-	if threat != null and randf() < float(d["react"]):
-		if guard_cd <= 0.0 and randf() < 0.35:
+	var react_chance := minf(float(d["react"]) + (0.20 if ai_role in ["flanker", "boss"] else 0.10), 0.92)
+	if threat != null and randf() < react_chance:
+		var prefer_guard := 0.58 if ai_role in ["sentinel", "vanguard"] else 0.25
+		if guard_cd <= 0.0 and randf() < prefer_guard:
 			_guard()
 		elif dodge_cd <= 0.0:
 			_dodge(threat)
 		return
-	# 2. special move from a distance (don't spam blinding specials point-blank)
-	if special_cd <= 0.0 and dist > 10.0 and dist < 34.0:
+
+	# 2. If currently repositioning/flanking/retreating, prioritize athletic movement over firing
+	var hp_ratio := health / maxf(max_health, 1.0)
+	if reposition_t > 0.0:
+		if ai_role == "flanker":
+			mode = Mode.SPRINT if dist > 18.0 else Mode.STRAFE
+		elif ai_role == "sentinel":
+			mode = Mode.RETREAT if dist < 13.0 else Mode.STRAFE
+		elif hp_ratio < 0.35 and dist < 14.0:
+			mode = Mode.RETREAT
+		else:
+			mode = Mode.STRAFE if dist < 20.0 else Mode.CHASE
+		return
+
+	# 3. Role-based tactical spacing & proactive defense
+	if ai_role == "sentinel":
+		# Corner/tower guards hold their post, raise shields when rushed, and pick deliberate shots
+		if dist < 9.5 and guard_cd <= 0.0 and randf() < 0.45:
+			_guard()
+			reposition_t = 0.8
+			return
+		if dist < 11.0 and dodge_cd <= 0.0 and randf() < 0.45:
+			_dodge({"direction": _flat_dir_to_player()})
+			reposition_t = 0.9
+			return
+	elif ai_role == "flanker":
+		# Agile flankers sprint around cover and dart laterally before striking
+		if dist > 16.0 and dist < 30.0 and randf() < 0.45:
+			mode = Mode.SPRINT
+			reposition_t = randf_range(0.7, 1.2)
+			return
+
+	# 4. Choose when to attack (with natural tactical breathing room after every burst!)
+	if special_cd <= 0.0 and dist > 11.0 and dist < 32.0 and randf() < (0.55 if ai_role == "boss" else 0.35):
 		_special()
+		reposition_t = randf_range(1.1, 1.8)
 		return
-	# 3. heavy attack
-	if heavy_cd <= 0.0 and dist > 8.0 and dist < 32.0:
+	if heavy_cd <= 0.0 and dist > 8.5 and dist < 30.0 and randf() < 0.45:
 		_heavy()
+		reposition_t = randf_range(0.9, 1.5)
 		return
-	# 4. light combo (his hits are shots, so he attacks from far away)
-	if attack_cd <= 0.0 and dist < 34.0:
+	if attack_cd <= 0.0 and dist < (32.0 if ai_role == "sentinel" else 26.0):
 		_attack()
+		reposition_t = randf_range(0.65, 1.45) if ai_role != "boss" else randf_range(0.45, 0.95)
 		return
-	# 5. otherwise keep a fighting distance
-	if dist > SPRINT_DIST:
+
+	# 5. Tactical movement when weapons are on cooldown
+	if ai_role == "sentinel":
+		var off_post := global_position.distance_to(post_pos)
+		if dist < 11.0:
+			mode = Mode.RETREAT
+		elif off_post > 9.0 and dist > 20.0:
+			mode = Mode.STRAFE
+		else:
+			mode = Mode.STRAFE if dist < 26.0 else Mode.CHASE
+	elif dist > SPRINT_DIST:
 		mode = Mode.SPRINT
 	elif dist > FAR:
 		mode = Mode.CHASE
@@ -499,7 +583,9 @@ func _hand_pos() -> Vector3:
 
 
 func _foot_pos() -> Vector3:
-	return foot.global_position if foot != null else _chest_pos()
+	var p := foot.global_position if foot != null else _chest_pos()
+	p.y = maxf(p.y, global_position.y + 1.18)
+	return p + _flat_dir_to_player() * 0.55
 
 
 func _aim_at_player(from: Vector3, spd: float) -> Vector3:
@@ -769,28 +855,21 @@ func _water_freeze() -> void:
 		"start_damage": 8.0 * float(DIFF[difficulty]["dmg"]), "freeze_time": 2.0, "rise_visual": true}, Fx.water_geyser_special())
 
 
-# Earth: earthBlock or uppercut (random), rocks throw the target up, then a flying kick
+# Earth Special: Seismic Stomp -> rolling floor trail of rocks pushing & knocking down the target!
 func _earth_combo() -> void:
 	if not _target_ok():
 		return
-	var target_pos: Vector3 = player.global_position
-	var clip := "uppercut"
-	var c_start := 0.0
-	var c_peak := 0.30
-	var c_end := 0.7
-	if anim.has_animation("earthBlock") and (not anim.has_animation("uppercut") or randf() < 0.5):
-		clip = "earthBlock"
-		c_start = Bend.EARTHBLOCK["start"]
-		c_peak = Bend.EARTHBLOCK["peak"]
-		c_end = Bend.EARTHBLOCK["end"]
-	if not anim.has_animation(clip):
-		_earth_lift(target_pos)
-		await get_tree().create_timer(0.5).timeout
+	var aim := _flat_dir_to_player()
+	var dmg_m: float = float(DIFF[difficulty]["dmg"])
+	if anim.has_animation("stomp"):
+		var s_len := anim.get_animation("stomp").length
+		var impact_t := clampf(s_len * 0.42, 0.22, 0.55)
+		await _run_move("stomp", 0.0, minf(s_len, 1.15), [[impact_t, func():
+			if not dead:
+				Fx.earth_stomp_trail(get_parent(), Vector3(global_position.x, ground_y, global_position.z), aim, self, dmg_m)
+		]], 1.15)
 	else:
-		var ok: bool = await _run_move(clip, c_start, c_end, [[c_peak, _earth_lift.bind(target_pos)]])
-		if not ok or dead:
-			return
-	await _flying_kick(target_pos)
+		Fx.earth_stomp_trail(get_parent(), Vector3(global_position.x, ground_y, global_position.z), aim, self, dmg_m)
 
 
 func _earth_rock_scene() -> PackedScene:
@@ -948,6 +1027,9 @@ func _popup(amount: float, he: int) -> void:
 func take_damage(amount: float, from_dir := Vector3.ZERO) -> void:
 	if dead or inv > 0.0:
 		return
+	if not alerted:
+		alerted = true
+		_alert_nearby_allies(24.0)
 	var he: int = get_meta("hit_element", -1)
 	var light: bool = get_meta("hit_light", false)
 	set_meta("hit_light", false)

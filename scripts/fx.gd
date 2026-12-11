@@ -585,6 +585,67 @@ static func _dark_rock_mat() -> StandardMaterial3D:
 	return mat
 
 
+static func earth_stomp_trail(parent: Node, origin: Vector3, aim: Vector3, shooter: Node, dmg_mult := 1.0) -> void:
+	# Avatar Seismic Stomp: a rolling floor trail of 10 jagged rocks erupting sequentially out of the ground,
+	# knocking down and pushing back every enemy in its path!
+	if parent == null or not parent.is_inside_tree():
+		return
+	var flat := Vector3(aim.x, 0.0, aim.z)
+	flat = flat.normalized() if flat.length() > 0.05 else Vector3.FORWARD
+	var side := flat.cross(Vector3.UP).normalized()
+	var tree := parent.get_tree()
+	var team := -9
+	if is_instance_valid(shooter):
+		team = int(shooter.get_meta("team", -9))
+	if shooter != null and is_instance_valid(shooter) and shooter.has_node("/root/Audio"):
+		shooter.get_node("/root/Audio").call("sfx", "earth2", origin, 1.5, 0.06, 1.5)
+	ring(parent, origin + Vector3(0.0, 0.1, 0.0), Color(COLORS[2], 0.8), 3.6, 0.35)
+
+	var hit_set := {}
+	var steps := 10
+	for i in steps:
+		var idx := i
+		tree.create_timer(float(idx) * 0.065).timeout.connect(func():
+			if not is_instance_valid(parent) or not parent.is_inside_tree():
+				return
+			var dist := 2.4 + float(idx) * 2.45
+			var pt := origin + flat * dist + side * randf_range(-0.35, 0.35)
+			var w := lerpf(1.2, 2.15, float(idx) / float(steps - 1))
+			var h_m := lerpf(1.0, 1.65, float(idx) / float(steps - 1))
+			var rock := _spawn_real_rock(w, h_m)
+			var rh: float = float(rock.get_meta("h", 1.8))
+			parent.add_child(rock)
+			rock.global_position = Vector3(pt.x, origin.y - rh, pt.z)
+			rock.rotation = Vector3(randf_range(-0.18, 0.18), atan2(flat.x, flat.z) + randf_range(-0.4, 0.4), randf_range(-0.18, 0.18))
+
+			var tw := rock.create_tween()
+			tw.tween_property(rock, "global_position:y", origin.y - 0.15, 0.10).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			tw.tween_interval(0.55)
+			tw.tween_property(rock, "global_position:y", origin.y - rh - 0.3, 0.28)
+			tw.tween_callback(rock.queue_free)
+
+			ring(parent, Vector3(pt.x, origin.y + 0.08, pt.z), Color(COLORS[2], 0.65), w * 1.4, 0.25)
+			if idx % 3 == 0 and is_instance_valid(shooter) and shooter.has_node("/root/Audio"):
+				shooter.get_node("/root/Audio").call("sfx", "earth", pt, -2.0, 0.1, 0.7)
+
+			# Knock down & push away every enemy caught in the rock trail!
+			for f in tree.get_nodes_in_group("fighters"):
+				if f == shooter or not is_instance_valid(f) or f.get("dead") or hit_set.has(f):
+					continue
+				if int(f.get_meta("team", -1)) == team:
+					continue
+				var off: Vector3 = f.global_position - pt
+				off.y = 0.0
+				if off.length() <= w + 1.45:
+					hit_set[f] = true
+					f.set_meta("hit_element", 2)
+					f.set_meta("hit_light", false)
+					f.take_damage(20.0 * dmg_mult, flat * 4.5)
+					if f.has_method("knock_down"):
+						f.knock_down(flat)
+		)
+
+
 static func make_rock(scene: PackedScene, width: float, height_mult := 1.0) -> Node3D:
 	var holder := Node3D.new()
 	var rock: Node3D = scene.instantiate()
@@ -681,23 +742,38 @@ static func _flip_end(model: Node3D) -> void:
 
 
 static func flash(model: Node, element: int, tree: SceneTree) -> void:
-	if model == null or tree == null:
+	# Brief hit tint. Overlapping hits used to save the previous flash as the "original" overlay,
+	# leaving characters permanently white. Now each mesh's real overlay is stored once in meta
+	# and restored only when the last pending flash ends.
+	if model == null or tree == null or not is_instance_valid(model):
 		return
-	var col: Color = COLORS[element] if element >= 0 and element < COLORS.size() else Color.WHITE
-	col.a = 0.45
+	var col: Color = COLORS[element] if element >= 0 and element < COLORS.size() else Color(1.0, 0.55, 0.45)
+	col.a = 0.28
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.albedo_color = col
 	var meshes := model.find_children("*", "MeshInstance3D", true, false)
-	var prev := []
 	for m in meshes:
-		prev.append(m.material_overlay)
-		m.material_overlay = mat
-	await tree.create_timer(0.12).timeout
-	for i in meshes.size():
-		if is_instance_valid(meshes[i]):
-			meshes[i].material_overlay = prev[i]
+		var mi := m as MeshInstance3D
+		if mi == null:
+			continue
+		if not mi.has_meta("flash_orig"):
+			mi.set_meta("flash_orig", mi.material_overlay)
+		mi.set_meta("flash_count", int(mi.get_meta("flash_count", 0)) + 1)
+		mi.material_overlay = mat
+	await tree.create_timer(0.1).timeout
+	for m in meshes:
+		if not is_instance_valid(m):
+			continue
+		var mi := m as MeshInstance3D
+		if mi == null:
+			continue
+		var cnt: int = int(mi.get_meta("flash_count", 1)) - 1
+		mi.set_meta("flash_count", maxi(cnt, 0))
+		if cnt <= 0:
+			mi.material_overlay = mi.get_meta("flash_orig", null)
+			mi.remove_meta("flash_orig")
 
 
 # ---------- Rides and lifts ----------

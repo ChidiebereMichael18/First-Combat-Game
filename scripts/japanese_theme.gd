@@ -79,12 +79,11 @@ static func _apply_sky_and_lighting(scene: Node, arena_index: int) -> void:
 	mat.sky_curve = 0.18
 	sky.sky_material = mat
 	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_energy = 0.42
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.glow_enabled = false
-	env.fog_enabled = true
-	env.fog_density = 0.0025
-	env.fog_sky_affect = 0.25
+	env.fog_enabled = false
 	env_node.environment = env
 
 	var sun: DirectionalLight3D = scene.find_child("DirectionalLight3D", true, false) as DirectionalLight3D
@@ -524,6 +523,8 @@ static func style_fighter(fighter: Node3D, _element: int) -> void:
 			var mi := m as MeshInstance3D
 			if mi != null:
 				mi.material_overlay = null
+				mi.remove_meta("flash_orig")
+				mi.remove_meta("flash_count")
 
 
 # ---------- Bone-Attached Avatar / Japanese Nation Outfits & Gear ----------

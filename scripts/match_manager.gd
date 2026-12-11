@@ -331,26 +331,11 @@ func _ground(p: Vector3, exclude: Array) -> Vector3:
 	return hit["position"] + Vector3(0, 0.15, 0)
 
 
-# A colored ring under a fighter: green = your team, red = the other team
-func _mark(f: Node3D, ally: bool) -> void:
+# Team rings under fighters were removed on request (health bars already show teams).
+func _mark(f: Node3D, _ally: bool) -> void:
 	var old := f.get_node_or_null("TeamRing")
 	if old != null:
 		old.queue_free()
-	var m := MeshInstance3D.new()
-	m.name = "TeamRing"
-	var c := CylinderMesh.new()
-	c.top_radius = 0.95
-	c.bottom_radius = 0.95
-	c.height = 0.03
-	m.mesh = c
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(0.3, 0.9, 0.45, 0.5) if ally else Color(1.0, 0.25, 0.25, 0.5)
-	m.material_override = mat
-	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	m.position = Vector3(0, 0.05, 0)
-	f.add_child(m)
 
 
 # ---------- Rounds ----------
