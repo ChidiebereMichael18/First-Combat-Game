@@ -33,18 +33,15 @@ func _ready() -> void:
 	add_child(visual)
 
 	for i in count:
-		var r: Node3D = rocks[randi() % rocks.size()].instantiate()
+		var w_size := randf_range(1.25, 1.65)
+		var h_mult := randf_range(1.15, 1.55)
+		var r: Node3D = Fx.make_rock(rocks[randi() % rocks.size()], w_size, h_mult)
 		visual.add_child(r)
 
 		var x := lerpf(-width * 0.5, width * 0.5, float(i) / maxf(count - 1.0, 1.0))
+		r.rotation = Vector3(randf_range(-0.14, 0.14), randf() * TAU, randf_range(-0.14, 0.14))
 
-		var random_height = randf_range(min_height_scale, max_height_scale)
-		var random_width = randf_range(1.0, 1.4)
-		r.scale = Vector3(random_width, random_height, random_width)
-
-		r.rotation = Vector3(randf_range(-0.2, 0.2), randf() * TAU, randf_range(-0.2, 0.2))
-
-		var end := Vector3(x + randf_range(-0.2, 0.2), 0.0, randf_range(-0.2, 0.2))
+		var end := Vector3(x + randf_range(-0.18, 0.18), -0.1, randf_range(-0.18, 0.18))
 		r.position = end + Vector3(0, -burst_depth, 0)
 
 		create_tween().tween_property(r, "position", end, 0.35) \

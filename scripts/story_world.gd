@@ -2,8 +2,11 @@ extends Node3D
 
 const PLAYER_SCENE := "res://scenes/player.tscn"
 const FIGHTER_SCENES := [
-	"res://scenes/fighter.tscn",
-	"res://scenes/fighter2.tscn",
+	"res://scenes/fighter.tscn",    # 0: Kachujin (Water)
+	"res://scenes/fighter2.tscn",   # 1: Exo Red (Fire)
+	"res://scenes/fighter3.tscn",   # 2: Lola B Styperek (Earth)
+	"res://scenes/fighter4.tscn",   # 3: Knight D Pelegrini (Fire)
+	"res://scenes/fighter5.tscn",   # 4: Abe (Air)
 ]
 
 const CHAPTERS := [
@@ -19,10 +22,10 @@ const CHAPTERS := [
 		"wall_color": Color(0.46, 0.42, 0.38),
 		"lantern_color": Color(1.0, 0.72, 0.24),
 		"guards": [
-			{"name": "Air Nomad Acolyte", "element": 0, "hp": 115.0, "diff": 0, "model": 0},
-			{"name": "Temple Wind Monk", "element": 0, "hp": 120.0, "diff": 1, "model": 1},
+			{"name": "Air Nomad Acolyte", "element": 0, "hp": 115.0, "diff": 0, "model": 4},
+			{"name": "Temple Wind Monk", "element": 0, "hp": 120.0, "diff": 1, "model": 4},
 		],
-		"boss": {"name": "Master Tenzin", "element": 0, "hp": 250.0, "diff": 1, "scale": 1.10, "model": 0},
+		"boss": {"name": "Master Tenzin", "element": 0, "hp": 250.0, "diff": 1, "scale": 1.10, "model": 4},
 	},
 	{
 		"id": "water_tribe",
@@ -37,10 +40,10 @@ const CHAPTERS := [
 		"lantern_color": Color(0.42, 0.84, 1.00),
 		"guards": [
 			{"name": "Ice Wall Sentinel", "element": 1, "hp": 130.0, "diff": 1, "model": 0},
-			{"name": "Glacier Waterbender", "element": 1, "hp": 130.0, "diff": 1, "model": 1},
+			{"name": "Glacier Waterbender", "element": 1, "hp": 130.0, "diff": 1, "model": 0},
 			{"name": "Northern Tide Guard", "element": 1, "hp": 125.0, "diff": 1, "model": 0},
 		],
-		"boss": {"name": "Chief Unalaq", "element": 1, "hp": 300.0, "diff": 1, "scale": 1.14, "model": 1},
+		"boss": {"name": "Chief Unalaq", "element": 1, "hp": 300.0, "diff": 1, "scale": 1.14, "model": 0},
 	},
 	{
 		"id": "ba_sing_se",
@@ -54,11 +57,11 @@ const CHAPTERS := [
 		"wall_color": Color(0.35, 0.33, 0.28),
 		"lantern_color": Color(0.95, 0.44, 0.14),
 		"guards": [
-			{"name": "Dai Li Agent", "element": 2, "hp": 135.0, "diff": 1, "model": 0},
-			{"name": "Earth Wall Guard", "element": 2, "hp": 135.0, "diff": 1, "model": 1},
-			{"name": "Royal Earth Soldier", "element": 2, "hp": 135.0, "diff": 1, "model": 0},
+			{"name": "Dai Li Agent", "element": 2, "hp": 135.0, "diff": 1, "model": 2},
+			{"name": "Earth Wall Guard", "element": 2, "hp": 135.0, "diff": 1, "model": 2},
+			{"name": "Royal Earth Soldier", "element": 2, "hp": 135.0, "diff": 1, "model": 2},
 		],
-		"boss": {"name": "General Fong", "element": 2, "hp": 340.0, "diff": 1, "scale": 1.15, "model": 1},
+		"boss": {"name": "General Fong", "element": 2, "hp": 340.0, "diff": 1, "scale": 1.15, "model": 2},
 	},
 	{
 		"id": "fire_nation",
@@ -73,10 +76,10 @@ const CHAPTERS := [
 		"lantern_color": Color(0.98, 0.18, 0.10),
 		"guards": [
 			{"name": "Imperial Fire Guard", "element": 3, "hp": 145.0, "diff": 1, "model": 1},
-			{"name": "Royal Firebender", "element": 3, "hp": 145.0, "diff": 1, "model": 0},
+			{"name": "Royal Fire Knight", "element": 3, "hp": 145.0, "diff": 1, "model": 3},
 			{"name": "Flame Captain", "element": 3, "hp": 160.0, "diff": 2, "model": 1},
 		],
-		"boss": {"name": "Fire Lord Ozai", "element": 3, "hp": 400.0, "diff": 2, "scale": 1.18, "model": 0},
+		"boss": {"name": "Fire Lord Ozai", "element": 3, "hp": 400.0, "diff": 2, "scale": 1.18, "model": 3},
 	},
 	{
 		"id": "republic_city",
@@ -259,7 +262,6 @@ func _spawn_enemy(cfg: Dictionary, pos: Vector3) -> Node3D:
 		f.call("_update_hp_bar")
 	var el_id := int(cfg.get("element", 3))
 	JapaneseTheme.style_fighter(f, el_id)
-	JapaneseTheme.equip_nation_gear(f, el_id)
 	return f
 
 
@@ -551,6 +553,44 @@ func _build_ba_sing_se_world(fmat: Material, wall_mat: Material, trim_mat: Mater
 		add_child(arch)
 		arch.position = Vector3(sin(a) * 32.0, 0.0, cos(a) * 32.0)
 		arch.rotation.y = a
+
+	# Rolling Earth Kingdom green hills, Wulong Forest stone spires & real boulder clusters!
+	var hill_mat := _make_stone_mat(Color(0.24, 0.36, 0.20), 6.0, 0.94)
+	var cliff_mat := _make_stone_mat(Color(0.42, 0.36, 0.28), 4.0, 0.92)
+	var hills := [
+		[Vector3(-30.0, 0.0, -24.0), 15.0, 5.5],
+		[Vector3(30.0, 0.0, -24.0),  16.0, 6.0],
+		[Vector3(-34.0, 0.0, 22.0),  14.0, 4.8],
+		[Vector3(34.0, 0.0, 22.0),   14.0, 5.2],
+		[Vector3(-68.0, 0.0, -56.0), 32.0, 18.0],
+		[Vector3(68.0, 0.0, -56.0),  34.0, 20.0],
+		[Vector3(0.0, 0.0, -76.0),   40.0, 22.0],
+	]
+	for hl in hills:
+		var r: float = float(hl[1])
+		var h: float = float(hl[2])
+		var p: Vector3 = hl[0]
+		_add_solid_cyl(Vector3(p.x, h * 0.25, p.z), r * 0.45, r, h * 0.5, hill_mat, 14)
+		_add_solid_cyl(Vector3(p.x, h * 0.65, p.z), r * 0.18, r * 0.48, h * 0.4, hill_mat, 12)
+
+	# Iconic Avatar Wulong-Forest monolithic rock pillars rising around the outer valley
+	for sp_pos in [
+		Vector3(-56.0, 14.0, -18.0), Vector3(58.0, 16.0, -14.0),
+		Vector3(-54.0, 12.0, 24.0),  Vector3(56.0, 13.0, 26.0),
+	]:
+		_add_solid_cyl(sp_pos, 3.2, 5.4, sp_pos.y * 2.0, cliff_mat, 7)
+
+	# Scatter real textured Earth Kingdom rock boulders around the hills
+	if Fx.rock_scenes.size() > 0:
+		for bp in [
+			Vector3(-22.0, 0.0, -18.0), Vector3(22.0, 0.0, -18.0),
+			Vector3(-26.0, 0.0, 8.0),   Vector3(26.0, 0.0, 8.0),
+			Vector3(-18.0, 0.0, 26.0),  Vector3(18.0, 0.0, 26.0),
+		]:
+			var rock := Fx.make_rock(Fx.rock_scenes[randi() % Fx.rock_scenes.size()], randf_range(2.6, 4.2), randf_range(0.9, 1.4))
+			add_child(rock)
+			rock.position = bp
+			rock.rotation.y = randf() * TAU
 
 
 # ---------- CHAPTER 4: FIRE NATION CAPITAL (Volcanic Obsidian Arena & Molten Lava Caldera) ----------

@@ -1,0 +1,74 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" uid="uid://opgavet7apbh" path="res://scripts/fighter.gd" id="1_f5"]
+[ext_resource type="PackedScene" uid="uid://bxlttcyjq5kfi" path="res://scenes/air_blast.tscn" id="2_ab"]
+[ext_resource type="PackedScene" path="res://scenes/water_orb.tscn" id="3_wo"]
+[ext_resource type="PackedScene" uid="uid://cpnkyllaos6df" path="res://scenes/rock.tscn" id="4_rk"]
+[ext_resource type="PackedScene" uid="uid://d0lu72naa57u0" path="res://scenes/fireball.tscn" id="5_fb"]
+[ext_resource type="PackedScene" uid="uid://cgmnikkvx4rpk" path="res://scenes/air_shield.tscn" id="6_as"]
+[ext_resource type="PackedScene" uid="uid://by8i2jeh0ff8b" path="res://scenes/ice_wall.tscn" id="7_iw"]
+[ext_resource type="PackedScene" uid="uid://j575645efgxo" path="res://scenes/earth_wall.tscn" id="8_ew"]
+[ext_resource type="PackedScene" uid="uid://egjysgnqvyij" path="res://scenes/firewall.tscn" id="9_fw"]
+[ext_resource type="PackedScene" path="res://assets/characters/abe.fbx" id="11_char"]
+[ext_resource type="Animation" uid="uid://u153tyhsuh4q" path="res://assets/models/anims/attack.res" id="12_atk"]
+[ext_resource type="Animation" uid="uid://eee1ml8lliy1" path="res://assets/models/anims/block.res" id="13_blk"]
+[ext_resource type="Animation" uid="uid://61ihxyns3aso" path="res://assets/models/anims/cast2.res" id="14_cst"]
+[ext_resource type="Animation" uid="uid://b4jku0te7dpeq" path="res://assets/models/anims/death.res" id="15_dth"]
+[ext_resource type="Animation" uid="uid://wwapv8n3ppqc" path="res://assets/models/anims/dodge.res" id="16_ddg"]
+[ext_resource type="Animation" uid="uid://dk3pgq455fxhw" path="res://assets/models/anims/earthBlock.res" id="17_ebk"]
+[ext_resource type="Animation" uid="uid://dpgsunhm3tvdo" path="res://assets/models/anims/fall.res" id="18_fll"]
+[ext_resource type="Animation" uid="uid://bw8kflnxpf7v4" path="res://assets/models/anims/flip.res" id="19_flp"]
+[ext_resource type="Animation" uid="uid://rh8ax7up6ca" path="res://assets/models/anims/hit.res" id="20_hit"]
+[ext_resource type="Animation" path="res://assets/models/anims/idle.anim" id="21_idl"]
+[ext_resource type="Animation" uid="uid://cieprw5tpsvpa" path="res://assets/models/anims/jump.res" id="22_jmp"]
+[ext_resource type="Animation" uid="uid://csnv4lmaxsegq" path="res://assets/models/anims/kick.res" id="23_kck"]
+[ext_resource type="Animation" uid="uid://cbd6sb1foe51c" path="res://assets/models/anims/landing.res" id="24_lnd"]
+[ext_resource type="Animation" uid="uid://d2umqyauogd24" path="res://assets/models/anims/rise.res" id="25_ris"]
+[ext_resource type="Animation" uid="uid://dgtuto6lrjl55" path="res://assets/models/anims/run.res" id="26_run"]
+[ext_resource type="Animation" uid="uid://1be1c578cd5p" path="res://assets/models/anims/uppercut.res" id="27_upc"]
+[ext_resource type="Animation" uid="uid://s4cr7b3cv6sq" path="res://assets/models/anims/waterBend.res" id="28_wbd"]
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_f5"]
+
+[sub_resource type="AnimationLibrary" id="AnimationLibrary_f5"]
+_data = {
+&"attack": ExtResource("12_atk"),
+&"block": ExtResource("13_blk"),
+&"cast2": ExtResource("14_cst"),
+&"death": ExtResource("15_dth"),
+&"dodge": ExtResource("16_ddg"),
+&"earthBlock": ExtResource("17_ebk"),
+&"fall": ExtResource("18_fll"),
+&"flip": ExtResource("19_flp"),
+&"hit": ExtResource("20_hit"),
+&"idle": ExtResource("21_idl"),
+&"jump": ExtResource("22_jmp"),
+&"kick": ExtResource("23_kck"),
+&"landing": ExtResource("24_lnd"),
+&"rise": ExtResource("25_ris"),
+&"run": ExtResource("26_run"),
+&"uppercut": ExtResource("27_upc"),
+&"waterBend": ExtResource("28_wbd")
+}
+
+[node name="Fighter5" type="CharacterBody3D"]
+collision_layer = 1
+collision_mask = 3
+script = ExtResource("1_f5")
+element = 0
+element_scenes = Array[PackedScene]([ExtResource("2_ab"), ExtResource("3_wo"), ExtResource("4_rk"), ExtResource("5_fb"), ExtResource("4_rk")])
+defense_scenes = Array[PackedScene]([ExtResource("6_as"), ExtResource("7_iw"), ExtResource("8_ew"), ExtResource("9_fw"), ExtResource("8_ew")])
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+shape = SubResource("CapsuleShape3D_f5")
+
+[node name="Model" type="Node3D" parent="."]
+
+[node name="Character" parent="Model" instance=ExtResource("11_char")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.16, 0)
+
+[node name="Anim" type="AnimationPlayer" parent="."]
+root_node = NodePath("../Model/Character")
+libraries/ = SubResource("AnimationLibrary_f5")
+autoplay = &"idle"

@@ -1,0 +1,113 @@
+[gd_scene format=3 uid="uid://dya78rtkvoass"]
+
+[ext_resource type="Script" uid="uid://opgavet7apbh" path="res://scripts/fighter.gd" id="1_j3x6l"]
+[ext_resource type="PackedScene" uid="uid://bxlttcyjq5kfi" path="res://scenes/air_blast.tscn" id="2_eswjc"]
+[ext_resource type="PackedScene" path="res://scenes/water_orb.tscn" id="3_seesh"]
+[ext_resource type="PackedScene" uid="uid://cpnkyllaos6df" path="res://scenes/rock.tscn" id="4_hwir3"]
+[ext_resource type="PackedScene" uid="uid://d0lu72naa57u0" path="res://scenes/fireball.tscn" id="5_nfrbk"]
+[ext_resource type="PackedScene" uid="uid://cgmnikkvx4rpk" path="res://scenes/air_shield.tscn" id="6_xdasp"]
+[ext_resource type="PackedScene" uid="uid://by8i2jeh0ff8b" path="res://scenes/ice_wall.tscn" id="7_30y6e"]
+[ext_resource type="PackedScene" uid="uid://j575645efgxo" path="res://scenes/earth_wall.tscn" id="8_dqrm0"]
+[ext_resource type="PackedScene" uid="uid://egjysgnqvyij" path="res://scenes/firewall.tscn" id="9_6b2kg"]
+[ext_resource type="PackedScene" uid="uid://bq177e0gcysti" path="res://scenes/hit_burst.tscn" id="10_4i58j"]
+[ext_resource type="PackedScene" uid="uid://ymp2lrut3202" path="res://assets/characters/Lola B Styperek.fbx" id="11_j3x6l"]
+[ext_resource type="Animation" uid="uid://u153tyhsuh4q" path="res://assets/models/anims/attack.res" id="12_wcc6x"]
+[ext_resource type="Animation" uid="uid://eee1ml8lliy1" path="res://assets/models/anims/block.res" id="13_ge2ia"]
+[ext_resource type="Animation" uid="uid://61ihxyns3aso" path="res://assets/models/anims/cast2.res" id="14_t4d6d"]
+[ext_resource type="Animation" uid="uid://b4jku0te7dpeq" path="res://assets/models/anims/death.res" id="15_a8b7w"]
+[ext_resource type="Animation" uid="uid://wwapv8n3ppqc" path="res://assets/models/anims/dodge.res" id="16_6ivhy"]
+[ext_resource type="Animation" uid="uid://dk3pgq455fxhw" path="res://assets/models/anims/earthBlock.res" id="17_62fcy"]
+[ext_resource type="Animation" uid="uid://dpgsunhm3tvdo" path="res://assets/models/anims/fall.res" id="18_ffg8q"]
+[ext_resource type="Animation" uid="uid://bw8kflnxpf7v4" path="res://assets/models/anims/flip.res" id="19_3hre8"]
+[ext_resource type="Animation" uid="uid://rh8ax7up6ca" path="res://assets/models/anims/hit.res" id="20_1bncl"]
+[ext_resource type="Animation" path="res://assets/models/anims/idle.anim" id="21_pemmc"]
+[ext_resource type="Animation" uid="uid://cieprw5tpsvpa" path="res://assets/models/anims/jump.res" id="22_8p82j"]
+[ext_resource type="Animation" uid="uid://csnv4lmaxsegq" path="res://assets/models/anims/kick.res" id="23_5jujs"]
+[ext_resource type="Animation" uid="uid://cbd6sb1foe51c" path="res://assets/models/anims/landing.res" id="24_indpm"]
+[ext_resource type="Animation" uid="uid://d2umqyauogd24" path="res://assets/models/anims/rise.res" id="25_6tafa"]
+[ext_resource type="Animation" uid="uid://dgtuto6lrjl55" path="res://assets/models/anims/run.res" id="26_l8g84"]
+[ext_resource type="Animation" uid="uid://1be1c578cd5p" path="res://assets/models/anims/uppercut.res" id="27_3h336"]
+[ext_resource type="Animation" uid="uid://s4cr7b3cv6sq" path="res://assets/models/anims/waterBend.res" id="28_xoll8"]
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_u8vuu"]
+
+[sub_resource type="AnimationLibrary" id="AnimationLibrary_fulsm"]
+_data = {
+&"attack": ExtResource("12_wcc6x"),
+&"block": ExtResource("13_ge2ia"),
+&"cast2": ExtResource("14_t4d6d"),
+&"death": ExtResource("15_a8b7w"),
+&"dodge": ExtResource("16_6ivhy"),
+&"earthBlock": ExtResource("17_62fcy"),
+&"fall": ExtResource("18_ffg8q"),
+&"flip": ExtResource("19_3hre8"),
+&"hit": ExtResource("20_1bncl"),
+&"idle": ExtResource("21_pemmc"),
+&"jump": ExtResource("22_8p82j"),
+&"kick": ExtResource("23_5jujs"),
+&"landing": ExtResource("24_indpm"),
+&"rise": ExtResource("25_6tafa"),
+&"run": ExtResource("26_l8g84"),
+&"uppercut": ExtResource("27_3h336"),
+&"waterBend": ExtResource("28_xoll8")
+}
+
+[node name="Fighter2" type="CharacterBody3D" unique_id=557083646]
+collision_layer = 0
+collision_mask = 3
+script = ExtResource("1_j3x6l")
+difficulty = 0
+element_scenes = Array[PackedScene]([ExtResource("2_eswjc"), ExtResource("3_seesh"), ExtResource("4_hwir3"), ExtResource("5_nfrbk")])
+defense_scenes = Array[PackedScene]([ExtResource("6_xdasp"), ExtResource("7_30y6e"), ExtResource("8_dqrm0"), ExtResource("9_6b2kg")])
+hit_scene = ExtResource("10_4i58j")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=1877645103]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+shape = SubResource("CapsuleShape3D_u8vuu")
+debug_color = Color(0.6112911, 0.5328059, 0.23029432, 0.41960785)
+
+[node name="Model" type="Node3D" parent="." unique_id=1018968455]
+
+[node name="charater" parent="Model" unique_id=1933806096 instance=ExtResource("11_j3x6l")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.10491741, 0.16, 0.003900528)
+
+[node name="Skeleton3D" parent="Model/charater" index="0" unique_id=1128636866]
+bones/0/position = Vector3(-8.64311e-08, 1.145129, -0.018074054)
+bones/11/rotation = Quaternion(-1.5524243e-07, -2.230743e-07, 1.4724212e-06, 1)
+bones/19/rotation = Quaternion(-2.7524004e-07, -4.470725e-08, 7.9002525e-08, 1)
+bones/22/rotation = Quaternion(6.081264e-08, -1.49005475e-08, 2.7700585e-07, 1)
+bones/33/rotation = Quaternion(0.5408767, -0.45586473, 0.5385222, 0.45785773)
+bones/35/rotation = Quaternion(-2.2181851e-07, 5.9230157e-08, 4.2840828e-08, 1)
+bones/50/rotation = Quaternion(-3.0573665e-07, 2.9801946e-08, -5.001029e-07, 1)
+bones/51/rotation = Quaternion(4.7018023e-08, -2.980247e-08, 2.9388275e-07, 1)
+bones/54/rotation = Quaternion(1.2966652e-07, -1.4900405e-08, 5.0976453e-08, 1)
+bones/55/rotation = Quaternion(3.054616e-08, 4.4703487e-08, 2.87643e-07, 1)
+bones/57/rotation = Quaternion(-5.662363e-09, -0.0014920912, 0.999999, 6.717291e-07)
+bones/58/rotation = Quaternion(-0.030510511, -1.8744533e-12, -8.1723496e-11, 0.9995345)
+bones/59/rotation = Quaternion(0.47868985, -0.058658015, 0.084078774, 0.87197834)
+bones/62/rotation = Quaternion(-4.4172173e-09, -0.0014869177, 0.999999, 2.6283658e-07)
+bones/63/rotation = Quaternion(-0.030522764, -2.3389084e-08, -8.724642e-07, 0.99953413)
+bones/64/rotation = Quaternion(0.4786961, 0.058659196, -0.08407721, 0.87197495)
+
+[node name="BoneAttachment3D" type="BoneAttachment3D" parent="Model/charater/Skeleton3D" index="1" unique_id=1073441232]
+transform = Transform3D(2.085731e-06, -0.99999994, -4.319507e-05, 2.695711e-07, 4.332918e-05, -1, 0.9999999, 1.9832733e-06, 2.6793847e-07, -0.74424535, 1.6485925, -0.058693826)
+bone_name = "mixamorig_RightHand"
+bone_idx = 36
+
+[node name="HandMarker" type="Marker3D" parent="Model/charater/Skeleton3D/BoneAttachment3D" unique_id=1795531283]
+unique_name_in_owner = true
+
+[node name="BoneAttachment3D2" type="BoneAttachment3D" parent="Model/charater/Skeleton3D" index="2" unique_id=1805529449]
+transform = Transform3D(-0.9999999, -5.278835e-07, 6.349906e-08, 5.22739e-07, -0.99795073, -0.063985094, 9.714563e-08, -0.0639851, 0.99795085, -0.124998294, 0.56834286, -0.003161152)
+bone_name = "mixamorig_RightLeg"
+bone_idx = 63
+
+[node name="FootMarker" type="Marker3D" parent="Model/charater/Skeleton3D/BoneAttachment3D2" unique_id=637068894]
+unique_name_in_owner = true
+
+[node name="Anim" type="AnimationPlayer" parent="." unique_id=2110644934]
+root_node = NodePath("../Model/charater")
+libraries/ = SubResource("AnimationLibrary_fulsm")
+autoplay = &"idle"
+
+[editable path="Model/charater"]

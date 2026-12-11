@@ -119,10 +119,7 @@ static func apply_moonlit_night(scene: Node, center: Vector3, nation_idx: int) -
 	env.ambient_light_color = Color(0.24, 0.32, 0.50)
 	env.ambient_light_energy = 0.52
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.glow_enabled = true
-	env.glow_intensity = 0.22
-	env.glow_bloom = 0.0
-	env.glow_hdr_threshold = 1.15
+	env.glow_enabled = false
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.08, 0.12, 0.22)
 	env.fog_density = 0.0038

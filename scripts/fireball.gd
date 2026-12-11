@@ -36,14 +36,9 @@ func _ready() -> void:
 	area_entered.connect(_on_area_entered)
 	get_tree().create_timer(lifetime + rise_time).timeout.connect(_expire)
 
-	# Vary the size of J rock projectiles across a wider range
+	# Keep Earth rock proportions clean and consistent (no erratic tiny/giant random scaling)
 	if element == 2:
-		var r_scale := randf_range(size_min, size_max)
-		scale = Vector3(
-			r_scale * randf_range(0.85, 1.25),
-			r_scale * randf_range(0.8, 1.35),
-			r_scale * randf_range(0.85, 1.25)
-		)
+		scale = Vector3.ONE * 0.95
 
 
 func _expire() -> void:

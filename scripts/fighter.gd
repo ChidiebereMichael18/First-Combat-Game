@@ -103,6 +103,10 @@ func _ready() -> void:
 	set_meta("team", team)
 	_check_assets()
 	_ensure_bone_markers()
+	var skel_fix: Skeleton3D = model.find_child("Skeleton3D", true, false) as Skeleton3D
+	if skel_fix != null and anim != null:
+		anim.root_node = anim.get_path_to(skel_fix.get_parent())
+		anim.clear_caches()
 	Fx.setup(element_scenes, defense_scenes)
 	health = max_health
 	spawn_pos = global_position
@@ -708,13 +712,7 @@ func _fire_lightning() -> void:
 func _air_tornado() -> void:
 	if not _target_ok() or dead:
 		return
-	var scene = load("res://scenes/air_tornado_vfx.tscn")
-	var vis: Node3D = null
-	if scene != null:
-		vis = scene.instantiate()
-		vis.position = Vector3.ZERO
-		Fx.recenter_visual(vis)
-		vis.scale = Vector3.ONE * 0.72
+	var vis: Node3D = Fx.air_tornado(5.6)
 	var aim := _flat_dir_to_player()
 	var pos := global_position + aim * 5.0
 	Zone.create(get_parent(), pos, self, AIR, {
@@ -830,6 +828,8 @@ func _spawn_defense() -> void:
 	if "element" in w:
 		w.element = element
 	get_parent().add_child(w)
+	if element == AIR:
+		Fx.to_air_shield(w)
 	var dist: float = w.get("spawn_distance") if "spawn_distance" in w else 2.5
 	w.global_position = global_position + aim * dist
 	w.look_at(w.global_position + aim, Vector3.UP)
@@ -855,8 +855,8 @@ func _dodge(threat) -> void:
 	_busy_for(0.46)
 
 
-# ---------- Freeze ----------
-func freeze(t: float) -> void:
+# ---------- Freeze / Electric Shock ----------
+func freeze(t: float, ice := true) -> void:
 	if dead or inv > 0.0 or frozen > 0.0:
 		return
 	frozen = t
@@ -868,7 +868,10 @@ func freeze(t: float) -> void:
 	move_id += 1
 	_water_hands(false)
 	anim.speed_scale = 0.0
-	Fx.ice_block(self, t)
+	if ice:
+		Fx.ice_block(self, t)
+	else:
+		Fx.shock_fx(self, model, t)
 
 
 # ---------- Health and hit reactions ----------
@@ -885,7 +888,7 @@ func _popup(amount: float, he: int) -> void:
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	l.no_depth_test = true
 	l.shaded = false
-	var c: Color = Fx.COLORS[he] if he >= 0 and he < 4 else Color(1, 1, 1)
+	var c: Color = Fx.COLORS[he] if he >= 0 and he < Fx.COLORS.size() else Color(1, 1, 1)
 	l.modulate = c.lightened(0.3)
 	l.outline_modulate = Color(0, 0, 0, 0.9)
 	p.add_child(l)

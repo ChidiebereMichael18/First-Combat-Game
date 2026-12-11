@@ -187,8 +187,6 @@ func _ready() -> void:
 	_build_hud()
 	_update_element_label()
 	JapaneseTheme.style_fighter(self, element)
-	var c_idx := clampi(GameState.player_character, 0, GameState.CHARACTERS.size() - 1)
-	JapaneseTheme.equip_nation_gear(self, int(GameState.CHARACTERS[c_idx].get("gear", element)))
 
 	# Mouse controls camera look smoothly; press Esc or Tab to toggle cursor
 	cam_yaw = deg_to_rad(cam_yaw_deg)
@@ -213,6 +211,7 @@ func _apply_selected_character() -> void:
 	var ps: PackedScene = load(path)
 	if ps == null:
 		return
+	anim.stop()
 	var old_char := model.get_node_or_null("Character")
 	if old_char != null:
 		model.remove_child(old_char)
@@ -221,8 +220,16 @@ func _apply_selected_character() -> void:
 	if new_char == null:
 		return
 	new_char.name = "Character"
+	new_char.position.y = 0.16
 	model.add_child(new_char)
-	anim.root_node = anim.get_path_to(new_char)
+	# Point Anim.root_node directly at the parent of Skeleton3D & clear mixer caches so animations never T-pose!
+	var skel: Skeleton3D = new_char.find_child("Skeleton3D", true, false) as Skeleton3D
+	var anim_root: Node = skel.get_parent() if skel != null else new_char
+	anim.root_node = anim.get_path_to(anim_root)
+	anim.clear_caches()
+	current_anim = ""
+	if anim.has_animation("idle"):
+		anim.play("idle")
 	hand = null
 	hand_l = null
 	foot = null
@@ -862,10 +869,8 @@ func _build_lift_fx() -> void:
 	var parent := get_parent()
 	match element:
 		AIR:
-			var t := Fx.tornado_under()
-			if t != null:
-				lift_fx = t
-				parent.add_child(t)
+			lift_fx = Fx.air_tornado(1.0, 0.28, 0.95, 10)
+			parent.add_child(lift_fx)
 		WATER:
 			lift_fx = Fx.water_column()
 			parent.add_child(lift_fx)
@@ -884,7 +889,7 @@ func _update_lift_fx() -> void:
 	match element:
 		AIR:
 			lift_fx.global_position = base
-			lift_fx.scale = Vector3.ONE * clampf(height - 0.1, 0.8, 8.0)
+			lift_fx.scale = Vector3(1.0, clampf(height + 0.35, 0.8, 7.5), 1.0)
 		WATER:
 			lift_fx.global_position = base
 			Fx.set_water_column_height(lift_fx, height + 0.35)
@@ -946,11 +951,10 @@ func _start_glide() -> void:
 	ride_lift = 0.0
 	match element:
 		AIR:
-			var t := Fx.tornado_under()
-			if t != null:
-				t.scale = Vector3.ONE * 1.5
-				model.add_child(t)
-				slide_fx = t
+			var sc := Fx.air_scooter()
+			model.add_child(sc)
+			ride_lift = 0.65
+			slide_fx = sc
 		WATER:
 			var fx = element_scenes[WATER].instantiate()
 			fx.lifetime = 999.0
@@ -1227,15 +1231,8 @@ func _step_hit(step: Dictionary, is_last: bool) -> void:
 	var pat: String = st["pat"]
 	Bend.pattern(pat, _smart_aim(origin), origin, global_position + Vector3(0, 1.2, 0),
 		float(step["dmg"]), float(step["size"]), step_variant, st["extra"], _shoot)
-	# Anime-style crescent slash arc on sweeping kicks, uppercuts, air attacks & ring attacks
-	var clip_name := str(step["clip"])
-	if element == AIR and pat == "ring":
-		Fx.air_cyclone_burst(get_parent(), global_position, model.rotation.y)
-	elif element == AIR or clip_name in ["kick", "uppercut", "waterBend"] or pat == "ring":
-		var tilt := 18.0 if clip_name == "kick" else (-28.0 if clip_name == "uppercut" else 10.0)
-		Fx.slash_arc(get_parent(), global_position + Vector3(0, 1.05, 0), model.rotation.y, element, tilt, 1.55 if pat == "ring" else 1.35)
 	if element == EARTH and pat == "ring":
-		Fx.earth_spike_ring(get_parent(), Vector3(global_position.x, floor_y, global_position.z), 10, 3.2)
+		Fx.earth_spike_ring(get_parent(), Vector3(global_position.x, floor_y, global_position.z), 8, 3.0)
 	elif element == FIRE and pat == "ring":
 		Fx.fire_nova_ring(get_parent(), Vector3(global_position.x, floor_y, global_position.z), 4.4)
 	if is_last:
@@ -1273,8 +1270,6 @@ func _heavy_hit() -> void:
 		Fx.earth_wave_line(get_parent(), Vector3(global_position.x, floor_y, global_position.z), aim, self, 6, 2.5)
 	elif element == WATER and is_on_floor():
 		Fx.ice_wave_line(get_parent(), Vector3(global_position.x, floor_y, global_position.z), aim, self, 6, 2.4)
-	elif element == AIR:
-		Fx.air_cyclone_burst(get_parent(), global_position, model.rotation.y)
 	add_shake(0.18)
 
 
@@ -1410,7 +1405,9 @@ func _spawn_defense() -> void:
 	if w.has_method("set_lifetime"):
 		w.set_lifetime(10.0)
 	get_parent().add_child(w)
-	if element == METAL:
+	if element == AIR:
+		Fx.to_air_shield(w)
+	elif element == METAL:
 		Fx.tint_metal(w)
 	var dist: float = w.get("spawn_distance") if "spawn_distance" in w else 2.5
 	w.global_position = global_position + aim * dist
@@ -1488,17 +1485,24 @@ func _fire_lightning_strike() -> void:
 	else:
 		end_pos = origin + _smart_aim(origin) * 34.0
 	Fx.lightning_bolt(get_parent(), origin, end_pos, self, 34.0)
+	# Follow up with 2 sky-strike storm bolts around the impact!
+	var ground_pos := Vector3(end_pos.x, e.global_position.y if e != null else floor_y, end_pos.z)
+	for i in 2:
+		var off := Vector3(randf_range(-3.0, 3.0), 0.0, randf_range(-3.0, 3.0))
+		_strike_later(ground_pos + off, 0.35 * float(i + 1))
 	add_shake(0.28)
 
 
+func _strike_later(pos: Vector3, wait: float) -> void:
+	if wait > 0.0:
+		await get_tree().create_timer(wait).timeout
+	if dead or not is_inside_tree():
+		return
+	Fx.sky_strike(get_parent(), pos, self, 18.0)
+
+
 func _air_tornado() -> void:
-	var scene = load("res://scenes/air_tornado_vfx.tscn")
-	var vis: Node3D = null
-	if scene != null:
-		vis = scene.instantiate()
-		vis.position = Vector3.ZERO
-		Fx.recenter_visual(vis)
-		vis.scale = Vector3.ONE * 0.72
+	var vis: Node3D = Fx.air_tornado(5.4)
 	var aim := _aim_direction()
 	var pos := global_position + aim * 5.0
 	pos.y = floor_y
@@ -1526,29 +1530,70 @@ func _fire_rocket() -> void:
 	add_shake(0.18)
 
 
-# Earth Special: covers the target in stone slabs, then drops a big rock that shatters and knocks them down
+# Earth Special: raises a giant Big Rock 1B monolith out of the floor and rapid-fires boulders out of it until it crumbles!
 func _earth_stone_crush() -> void:
-	var target_pos := _target_point(25.0)
-	var e := _nearest_enemy()
-	if e != null and global_position.distance_to(e.global_position) <= 25.0:
-		target_pos = e.global_position
+	var monolith_scene: PackedScene = Fx.big_rock_scene if Fx.big_rock_scene != null else _earth_rock_scene()
+	if monolith_scene == null or get_parent() == null:
+		return
+
+	var aim := _aim_direction()
+	var mono_pos := global_position + aim * 3.0
+	mono_pos.y = floor_y
 
 	var c := _earth_cast_clip()
 	if c[0] != "":
-		var ok: bool = await _run_move(c[0], c[1], c[3], [[c[2], _cover_in_stone.bind(target_pos)]])
+		var ok: bool = await _run_move(c[0], c[1], c[3], [[c[2], _earth_monolith_volley.bind(monolith_scene, mono_pos)]], 1.15)
 		if not ok or dead:
 			return
 	else:
-		_cover_in_stone(target_pos)
-		await get_tree().create_timer(0.45).timeout
-		if dead:
-			return
+		_earth_monolith_volley(monolith_scene, mono_pos)
 
-	await get_tree().create_timer(0.18).timeout
-	if not dead:
-		if anim.has_animation("attack"):
-			_run_move("attack", 0.60, 1.35, [], 1.25)
-		await _drop_crushing_boulder(target_pos)
+
+func _earth_monolith_volley(monolith_scene: PackedScene, base_pos: Vector3) -> void:
+	if get_parent() == null or not is_inside_tree():
+		return
+	var monolith := Fx.make_rock(monolith_scene, 2.3, 1.45)
+	var h: float = float(monolith.get_meta("h", 3.4))
+	get_parent().add_child(monolith)
+	monolith.global_position = Vector3(base_pos.x, base_pos.y - h, base_pos.z)
+	monolith.rotation.y = atan2(_aim_direction().x, _aim_direction().z)
+
+	# Rise dramatically out of the floor
+	var tw := monolith.create_tween()
+	tw.tween_property(monolith, "global_position:y", base_pos.y - 0.1, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	Fx.ring(get_parent(), Vector3(base_pos.x, base_pos.y + 0.08, base_pos.z), Color(Fx.COLORS[EARTH], 0.7), 3.0, 0.35)
+	add_shake(0.18)
+
+	await tw.finished
+	if dead or not is_instance_valid(monolith):
+		if is_instance_valid(monolith):
+			monolith.queue_free()
+		return
+
+	# Rapid-fire 8 boulders out of the monolith, chipping/shrinking it down until it shatters!
+	var shots := 8
+	for i in shots:
+		if dead or not is_instance_valid(monolith) or not is_inside_tree():
+			break
+		var remain := 1.0 - float(i + 1) / float(shots + 1)
+		var spawn_pt := Vector3(base_pos.x, base_pos.y + maxf(h * remain * 0.65, 0.8), base_pos.z)
+		var shot_aim := _smart_aim(spawn_pt)
+		var is_last := (i == shots - 1)
+		Bend.spawn(self, element_scenes[EARTH], EARTH, shot_aim, spawn_pt, floor_y, false,
+			1.25 if is_last else 0.95, 1.35 if is_last else 0.95, i % 2,
+			{"speed": 30.0, "knockdown": is_last}, _nearest_enemy())
+		Fx.burst(get_parent(), spawn_pt, EARTH, is_last, 0, false)
+		add_shake(0.08)
+
+		# Shrink the monolith as pieces break off it
+		var shrink_tw := monolith.create_tween()
+		shrink_tw.tween_property(monolith, "scale", Vector3(maxf(remain, 0.25), maxf(remain, 0.2), maxf(remain, 0.25)), 0.14)
+		await get_tree().create_timer(0.18).timeout
+
+	# Final crumble & rock chunks
+	if is_instance_valid(monolith):
+		Fx.rock_chunks(get_parent(), Vector3(base_pos.x, base_pos.y + 0.8, base_pos.z), 3)
+		monolith.queue_free()
 
 
 func _cover_in_stone(center: Vector3) -> void:
@@ -1578,35 +1623,41 @@ func _cover_in_stone(center: Vector3) -> void:
 	)
 
 
+# Avatar-style Earth Special: erupts a massive Earth Pillar straight UP from the ground under the enemy!
 func _drop_crushing_boulder(center: Vector3) -> void:
 	var scene := _earth_rock_scene()
 	if scene == null or get_parent() == null:
 		return
 
-	var boulder := Fx.make_rock(scene, 2.4, 1.4)
-	get_parent().add_child(boulder)
-	var drop_start := Vector3(center.x, floor_y + 8.5, center.z)
-	var drop_end := Vector3(center.x, floor_y + 0.4, center.z)
-	boulder.global_position = drop_start
+	var pillar := Fx.make_rock(scene, 2.2, 2.4)
+	var h: float = float(pillar.get_meta("h", 4.0))
+	get_parent().add_child(pillar)
+	var rise_start := Vector3(center.x, floor_y - h, center.z)
+	var rise_end := Vector3(center.x, floor_y - 0.15, center.z)
+	pillar.global_position = rise_start
 
-	var tw := boulder.create_tween()
-	tw.tween_property(boulder, "global_position", drop_end, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	var tw := pillar.create_tween()
+	tw.tween_property(pillar, "global_position", rise_end, 0.20).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	await tw.finished
 	if dead:
-		if is_instance_valid(boulder):
-			boulder.queue_free()
+		if is_instance_valid(pillar):
+			pillar.queue_free()
 		return
 
-	# Shatter the big rock and knock nearby targets down
-	Fx.rock_chunks(get_parent(), drop_end, 3)
-	Fx.explode(get_parent(), drop_end, 3.6, 26.0, EARTH, self, true)
+	# Launch & shatter from below (Toph / Bumi rising pillar!)
+	Fx.ring(get_parent(), Vector3(center.x, floor_y + 0.08, center.z), Color(Fx.COLORS[EARTH], 0.7), 3.4, 0.35)
+	Fx.explode(get_parent(), Vector3(center.x, floor_y + 1.2, center.z), 3.8, 26.0, EARTH, self, true)
 	add_shake(0.25)
-	if is_instance_valid(boulder):
-		boulder.queue_free()
+
+	await get_tree().create_timer(0.65).timeout
+	if is_instance_valid(pillar):
+		var down_tw := pillar.create_tween()
+		down_tw.tween_property(pillar, "global_position", rise_start, 0.30).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		down_tw.tween_callback(pillar.queue_free)
 
 
-# ---------- Freeze ----------
-func freeze(t: float) -> void:
+# ---------- Freeze / Electric Shock ----------
+func freeze(t: float, ice := true) -> void:
 	if dead or inv > 0.0 or frozen > 0.0:
 		return
 	frozen = t
@@ -1619,7 +1670,10 @@ func freeze(t: float) -> void:
 	_water_hands(false)
 	busy = true
 	anim.speed_scale = 0.0
-	Fx.ice_block(self, t)
+	if ice:
+		Fx.ice_block(self, t)
+	else:
+		Fx.shock_fx(self, model, t)
 
 
 # ---------- Health and hit reactions ----------

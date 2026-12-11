@@ -47,13 +47,14 @@ const ELEMENT_COMBOS := [
 		{"clip": "cast2",     "start": 0.55, "end": 1.50, "releases": [1.00, 1.32], "from": "hand", "dmg": 1.0,  "size": 1.05,"pat": "single", "speed": 1.35},
 		{"clip": "uppercut",  "start": 0.0,  "end": 0.58, "releases": [0.32],       "from": "hand", "dmg": 1.25, "size": 1.12,"pat": "ring",   "speed": 1.10},
 	],
-	# EARTH: floor manipulation first — ground stomps, rising uppercuts, heavy punches & shattering kicks
+	# EARTH: martial punches, kicks & uppercuts on Light (magic/earthBlock reserved for Special & Shield!)
 	[
-		{"clip": "earthBlock", "start": 0.0,  "end": 1.00, "releases": [0.55], "from": "hand", "dmg": 1.15,"size": 1.1, "pat": "single", "speed": 1.15},
-		{"clip": "uppercut",   "start": 0.0,  "end": 0.55, "releases": [0.32], "from": "hand", "dmg": 1.2, "size": 1.15,"pat": "double", "speed": 1.02},
-		{"clip": "attack",     "start": 0.60, "end": 1.45, "releases": [1.05], "from": "hand", "dmg": 1.15,"size": 1.1, "pat": "single", "speed": 1.00},
-		{"clip": "kick",       "start": 0.40, "end": 1.25, "releases": [0.80], "from": "foot", "dmg": 1.25,"size": 1.15,"pat": "fan3",   "speed": 1.02},
-		{"clip": "earthBlock", "start": 0.0,  "end": 1.20, "releases": [0.55], "from": "hand", "dmg": 1.35,"size": 1.2, "pat": "ring",   "speed": 1.08},
+		{"clip": "attack",   "start": 0.60, "end": 1.45, "releases": [1.05],       "from": "hand", "dmg": 1.15,"size": 1.05,"pat": "single", "speed": 1.05},
+		{"clip": "kick",     "start": 0.40, "end": 1.25, "releases": [0.80],       "from": "foot", "dmg": 1.2, "size": 1.1, "pat": "double", "speed": 1.05},
+		{"clip": "uppercut", "start": 0.0,  "end": 0.55, "releases": [0.32],       "from": "hand", "dmg": 1.2, "size": 1.1, "pat": "single", "speed": 1.05},
+		{"clip": "attack",   "start": 0.60, "end": 2.25, "releases": [1.05, 1.80], "from": "hand", "dmg": 1.1, "size": 1.05,"pat": "single", "speed": 1.08},
+		{"clip": "kick",     "start": 1.20, "end": 0.20, "releases": [0.80],       "from": "foot", "dmg": 1.3, "size": 1.15,"pat": "ring",   "speed": 1.05},
+		{"clip": "uppercut", "start": 0.5,  "end": 1.0,  "releases": [0.80],       "from": "hand", "dmg": 1.25,"size": 1.1, "pat": "fan3",   "speed": 1.05},
 	],
 	# FIRE: martial arts combinations — right punch, left punch, spinning flame kick, rising uppercut
 	[
@@ -85,7 +86,7 @@ static func combo_for(element: int) -> Array:
 # HEAVY attack (H or right click): the power-punch clip, then one big shot of your element
 const HEAVY := {"clip": "attack", "start": 2.50, "end": 3.00, "release": 2.75, "dmg": 1.0, "size": 1.0}
 const HEAVY_STYLE := [
-	{"speed": 30.0, "damage": 12.0, "knockback": 5.0, "scale": 2.2, "knockdown": true},                          # air
+	{"speed": 32.0, "damage": 12.0, "knockback": 9.0, "scale": 1.85, "knockdown": true},                         # air (heavy horizontal tornado)
 	{"kind": "blob", "speed": 18.0, "damage": 14.0, "knockback": 5.0, "scale": 2.2, "knockdown": true},          # water
 	{"speed": 15.0, "damage": 16.0, "knockback": 5.0, "scale": 2.1, "knockdown": true},                          # earth
 	{"speed": 20.0, "damage": 14.0, "knockback": 5.0, "scale": 2.3, "knockdown": true, "explode": 3.5},          # fire
@@ -94,7 +95,7 @@ const HEAVY_STYLE := [
 
 # Base stats per element: air, water, earth, fire, metal
 const STATS := [
-	{"speed": 35.0, "damage": 5.0,  "knockback": 3.5, "arc": 0.0, "homing": 0.0, "pierce": true},
+	{"speed": 35.0, "damage": 5.0,  "knockback": 5.0, "arc": 0.0, "homing": 0.0, "pierce": true},
 	{"speed": 20.0, "damage": 6.0,  "knockback": 3.0, "arc": 0.0, "homing": 4.0, "pierce": false},
 	{"speed": 20.0, "damage": 8.0,  "knockback": 2.5, "arc": 0.5, "homing": 0.0, "pierce": false},
 	{"speed": 26.0, "damage": 8.0,  "knockback": 1.5, "arc": 0.0, "homing": 0.0, "pierce": false},
@@ -109,9 +110,9 @@ const VARIANTS := [
 		{"kind": "whip", "speed": 34.0, "damage": 6.0, "knockback": 2.0, "homing": 0.0},
 		{"kind": "ice",  "speed": 30.0, "damage": 8.0, "knockback": 2.0, "homing": 0.0},
 	],
-	[   # earth: small stones, a medium stone
-		{"scale": 0.55, "speed": 26.0, "damage": 6.0, "knockback": 1.5},
-		{"scale": 1.1, "speed": 20.0, "damage": 9.0, "knockback": 2.5},
+	[   # earth: clean Avatar-style boulders (fist-sized stone & heavy boulder)
+		{"scale": 0.85, "speed": 26.0, "damage": 7.0, "knockback": 1.8},
+		{"scale": 1.15, "speed": 22.0, "damage": 9.5, "knockback": 2.6},
 	],
 	[   # fire: red fire, blue fire, a round fireball
 		{},
@@ -190,7 +191,18 @@ static func spawn(shooter: Node3D, scene: PackedScene, element: int, aim: Vector
 		"strip", "disc", "lance":
 			Fx.to_metal(p, kind)
 	if element == AIR:
-		Fx.recenter_visual(p)    # the pack's wind effect sits off to one side
+		Fx.to_air_vfx(p)
+	elif element == EARTH:
+		# Always use the new Boulder for Light shots and Big Rock 1B for Heavy shots (no moon rock!)
+		var use_scene: PackedScene = Fx.big_rock_scene if (p.knockdown and Fx.big_rock_scene != null) else (Fx.rock_scenes[0] if Fx.rock_scenes.size() > 0 else null)
+		if use_scene != null:
+			var spin := p.get_node_or_null("Spin")
+			if spin != null:
+				for c in spin.get_children():
+					c.queue_free()
+				var r := Fx.make_rock(use_scene, 1.25 if p.knockdown else 1.05, 1.0)
+				r.position.y = -0.5
+				spin.add_child(r)
 	elif element == METAL and kind == "":
 		Fx.to_metal(p, "strip")
 

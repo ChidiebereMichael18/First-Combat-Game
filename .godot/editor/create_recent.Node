@@ -1,6 +1,6 @@
-CSGBox3D
 Marker3D
 BoneAttachment3D
+CSGBox3D
 CollisionShape3D
 StaticBody3D
 GPUParticles3D
@@ -12,4 +12,3 @@ CharacterBody3D
 ProgressBar
 CanvasLayer
 AnimationPlayer
-CSGMesh3D

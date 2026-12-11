@@ -13,7 +13,8 @@ const MAX_DEBRIS := 20
 
 static var fire_scene: PackedScene      # your fireball scene: its real flames are reused
 static var water_mat: Material          # the water stream material
-static var rock_scenes: Array = []      # your rock models (from the earth wall)
+static var rock_scenes: Array = []      # boulder model for thrown Earth shots
+static var big_rock_scene: PackedScene  # Big Rock 1B monolith for Earth Shield, Heavy & Special
 
 
 static func setup(elements: Array, defenses: Array) -> void:
@@ -25,12 +26,15 @@ static func setup(elements: Array, defenses: Array) -> void:
 		if sm != null:
 			water_mat = sm.material_override
 		w.free()
-	if defenses.size() > 2 and defenses[2] != null:
-		var e = defenses[2].instantiate()
-		var rocks = e.get("rocks")
-		if rocks is Array:
-			rock_scenes = rocks.duplicate()
-		e.free()
+	rock_scenes.clear()
+	if ResourceLoader.exists("res://assets/rocks/scene.gltf"):
+		var b_ps: PackedScene = load("res://assets/rocks/scene.gltf")
+		if b_ps != null:
+			rock_scenes.append(b_ps)
+	if ResourceLoader.exists("res://assets/rocks/big_rock_1b/scene.gltf"):
+		big_rock_scene = load("res://assets/rocks/big_rock_1b/scene.gltf")
+	if rock_scenes.is_empty() and big_rock_scene != null:
+		rock_scenes.append(big_rock_scene)
 
 
 # ---------- Impact: soft, short feedback ----------
@@ -564,10 +568,38 @@ static func recolor_fire(root: Node, a: Color, b: Color) -> void:
 		l.light_color = a
 
 
+static var _dark_rock_mat_cache: StandardMaterial3D = null
+
+static func _dark_rock_mat() -> StandardMaterial3D:
+	if _dark_rock_mat_cache != null:
+		return _dark_rock_mat_cache
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.36, 0.35, 0.34)
+	mat.roughness = 0.92
+	if ResourceLoader.exists("res://assets/rocks/textures/DefaultMaterial_baseColor.jpeg"):
+		mat.albedo_texture = load("res://assets/rocks/textures/DefaultMaterial_baseColor.jpeg")
+	if ResourceLoader.exists("res://assets/rocks/textures/DefaultMaterial_normal.jpeg"):
+		mat.normal_enabled = true
+		mat.normal_texture = load("res://assets/rocks/textures/DefaultMaterial_normal.jpeg")
+	_dark_rock_mat_cache = mat
+	return mat
+
+
 static func make_rock(scene: PackedScene, width: float, height_mult := 1.0) -> Node3D:
 	var holder := Node3D.new()
 	var rock: Node3D = scene.instantiate()
 	holder.add_child(rock)
+	# If a rock model (like big_rock_1b) has missing/white textures, apply the dark basalt rock texture!
+	for m in rock.find_children("*", "MeshInstance3D", true, false):
+		var mi := m as MeshInstance3D
+		if mi == null:
+			continue
+		var mat: Material = mi.get_active_material(0)
+		var needs_tex := mat == null
+		if mat is StandardMaterial3D and (mat as StandardMaterial3D).albedo_texture == null:
+			needs_tex = true
+		if needs_tex:
+			mi.material_override = _dark_rock_mat()
 	var box := _local_aabb(rock)
 	var h := 1.0
 	if box.size.x > 0.001:
@@ -1137,44 +1169,180 @@ static func ice_wave_line(parent: Node, start: Vector3, dir: Vector3, shooter: N
 		)
 
 
-# ---------- Fire Lightning Special (crackling charge arcs + jagged 3D lightning bolt) ----------
-static func _build_jagged_beam(a: Vector3, b: Vector3, jitter: float, segs: int, thickness: float, col: Color) -> MeshInstance3D:
-	var pts: Array[Vector3] = []
-	for i in segs + 1:
-		var u := float(i) / float(segs)
-		var p := a.lerp(b, u)
-		if i > 0 and i < segs:
-			p += Vector3(randf_range(-jitter, jitter), randf_range(-jitter, jitter), randf_range(-jitter, jitter))
-		pts.append(p)
+# ---------- Fire Lightning Special (realistic flickering tapered bolts, chain & sky storm) ----------
+static func _bolt_mat(col := Color(0.75, 0.88, 1.0, 1.0)) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = col
+	return m
 
+
+static func _bolt_points(a: Vector3, b: Vector3, segs: int, amp: float) -> PackedVector3Array:
+	var pts := PackedVector3Array()
+	var d: Vector3 = b - a
+	var dist: float = d.length()
+	if dist < 0.01:
+		pts.append(a)
+		pts.append(b)
+		return pts
+	var dir: Vector3 = d / dist
+	var side: Vector3 = dir.cross(Vector3.UP)
+	if side.length() < 0.1:
+		side = dir.cross(Vector3.RIGHT)
+	side = side.normalized()
+	var up: Vector3 = dir.cross(side).normalized()
+	pts.append(a)
+	for i in range(1, segs):
+		var t: float = float(i) / float(segs)
+		var taper: float = sin(t * PI)   # locks cleanly to both endpoints with realistic jitter in the middle
+		var off: Vector3 = side * randf_range(-1.0, 1.0) * amp * taper + up * randf_range(-1.0, 1.0) * amp * taper
+		pts.append(a + d * t + off)
+	pts.append(b)
+	return pts
+
+
+static func bolt_mesh(pts: PackedVector3Array, width: float) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in segs:
+	for i in range(pts.size() - 1):
 		var p0: Vector3 = pts[i]
 		var p1: Vector3 = pts[i + 1]
-		var seg_d := (p1 - p0).normalized()
-		var up_ref := Vector3.UP if absf(seg_d.y) < 0.9 else Vector3.RIGHT
-		var side := seg_d.cross(up_ref).normalized() * thickness
-		var up := seg_d.cross(side).normalized() * thickness
-		# Two crossed quads so the bolt looks thick from every camera angle
-		for off in [side, up]:
-			st.add_vertex(p0 - off)
-			st.add_vertex(p0 + off)
-			st.add_vertex(p1 + off)
-			st.add_vertex(p0 - off)
-			st.add_vertex(p1 + off)
-			st.add_vertex(p1 - off)
+		var d: Vector3 = p1 - p0
+		if d.length() < 0.001:
+			continue
+		var s1: Vector3 = d.cross(Vector3.UP)
+		if s1.length() < 0.001:
+			s1 = d.cross(Vector3.RIGHT)
+		s1 = s1.normalized() * width
+		var s2: Vector3 = d.cross(s1).normalized() * width
+		for k in 2:
+			var s: Vector3 = s1 if k == 0 else s2
+			var va: Vector3 = p0 - s
+			var vb: Vector3 = p0 + s
+			var vc: Vector3 = p1 - s
+			var ve: Vector3 = p1 + s
+			for v in [va, vb, vc, vb, ve, vc]:
+				st.add_vertex(v)
+	return st.commit()
 
-	var mi := MeshInstance3D.new()
-	mi.mesh = st.commit()
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = col
-	mi.material_override = mat
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	return mi
+
+static func arc(parent: Node, a: Vector3, b: Vector3, life := 0.24, width := 0.065, amp := 0.45) -> void:
+	if parent == null or not parent.is_inside_tree():
+		return
+	var holder := Node3D.new()
+	holder.top_level = true
+	var core := MeshInstance3D.new()
+	core.material_override = _bolt_mat(Color(0.92, 0.97, 1.0, 1.0))
+	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var outer := MeshInstance3D.new()
+	outer.material_override = _bolt_mat(Color(0.38, 0.72, 1.0, 0.85))
+	outer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	holder.add_child(outer)
+	holder.add_child(core)
+	parent.add_child(holder)
+
+	var rebuild := func():
+		if is_instance_valid(core) and is_instance_valid(outer):
+			var pts := _bolt_points(a, b, 11, amp)
+			core.mesh = bolt_mesh(pts, width)
+			outer.mesh = bolt_mesh(pts, width * 2.4)
+	rebuild.call()
+	var tm := Timer.new()
+	tm.wait_time = 0.045
+	tm.autostart = true
+	tm.timeout.connect(rebuild)
+	holder.add_child(tm)
+	parent.get_tree().create_timer(life).timeout.connect(holder.queue_free)
+
+
+static func _sparks(parent: Node, pos: Vector3, strong: bool) -> void:
+	ring(parent, pos, Color(0.8, 0.92, 1.0, 0.85), 2.8 if strong else 1.7, 0.28, 0.0)
+	var s := SphereMesh.new()
+	s.radius = 0.06
+	s.height = 0.12
+	s.material = _unshaded()
+	_cpu(parent, pos, s, 28 if strong else 14, 0.38, 5.0, 12.0, Vector3(0, -6.0, 0), Color(0.82, 0.94, 1.0))
+	if strong:
+		arc(parent, pos + Vector3(randf_range(-1.8, 1.8), 2.2, randf_range(-1.8, 1.8)), pos, 0.16, 0.045, 0.3)
+
+
+static func chain_lightning(parent: Node, from_target: Node3D, shooter: Node, dmg: float, radius := 9.0) -> void:
+	if parent == null or not parent.is_inside_tree() or from_target == null:
+		return
+	var best: Node3D = null
+	var best_d := radius
+	for f in parent.get_tree().get_nodes_in_group("fighters"):
+		if f == from_target or f == shooter or f.get("dead") or not (f is Node3D):
+			continue
+		if not Teams.is_enemy(shooter, f):
+			continue
+		var d: float = from_target.global_position.distance_to((f as Node3D).global_position)
+		if d < best_d:
+			best_d = d
+			best = f as Node3D
+	if best == null:
+		return
+	var a: Vector3 = from_target.global_position + Vector3(0.0, 1.2, 0.0)
+	var b: Vector3 = best.global_position + Vector3(0.0, 1.2, 0.0)
+	arc(parent, a, b, 0.22, 0.055, 0.35)
+	best.set_meta("hit_element", 3)
+	best.set_meta("hit_light", true)
+	best.take_damage(dmg, (b - a).normalized())
+	_sparks(parent, b, false)
+	if best.has_method("freeze"):
+		best.freeze(0.85, false)
+
+
+static func shock_fx(target: Node3D, model: Node, t: float) -> void:
+	if target == null or not target.is_inside_tree():
+		return
+	var tree := target.get_tree()
+	var tm := Timer.new()
+	tm.wait_time = 0.10
+	tm.autostart = true
+	target.add_child(tm)
+	tm.timeout.connect(func():
+		if not is_instance_valid(target) or not target.is_inside_tree():
+			return
+		flash(model, 1, tree)
+		_sparks(target.get_parent(), target.global_position + Vector3(randf_range(-0.4, 0.4), randf_range(0.5, 1.8), randf_range(-0.4, 0.4)), false)
+	)
+	tree.create_timer(t).timeout.connect(tm.queue_free)
+
+
+static func sky_strike(parent: Node, pos: Vector3, shooter: Node, dmg: float, radius := 3.4, delay := 0.55) -> void:
+	if parent == null or not parent.is_inside_tree():
+		return
+	var tree := parent.get_tree()
+	ring(parent, pos + Vector3(0.0, 0.08, 0.0), Color(0.75, 0.90, 1.0, 0.8), radius * 1.15, delay)
+	await tree.create_timer(delay).timeout
+	if not is_instance_valid(parent) or not parent.is_inside_tree():
+		return
+	var top: Vector3 = pos + Vector3(randf_range(-1.2, 1.2), 18.0, randf_range(-1.2, 1.2))
+	arc(parent, top, pos + Vector3(0.0, 0.1, 0.0), 0.30, 0.085, 0.65)
+	_sparks(parent, pos + Vector3(0.0, 0.4, 0.0), true)
+	var l := OmniLight3D.new()
+	l.light_color = Color(0.78, 0.90, 1.0)
+	l.light_energy = 7.0
+	l.omni_range = 16.0
+	parent.add_child(l)
+	l.global_position = pos + Vector3(0.0, 2.0, 0.0)
+	var tw := l.create_tween()
+	tw.tween_property(l, "light_energy", 0.0, 0.28)
+	tw.tween_callback(l.queue_free)
+	if shooter != null and shooter.has_node("/root/Audio"):
+		shooter.get_node("/root/Audio").call("hit", 3, pos, true)
+	explode(parent, pos, radius, dmg, 3, shooter, false)
+	for f in tree.get_nodes_in_group("fighters"):
+		if f == shooter or f.get("dead") or not Teams.is_enemy(shooter, f) or not (f is Node3D):
+			continue
+		var off: Vector3 = (f as Node3D).global_position - pos
+		off.y = 0.0
+		if off.length() <= radius and f.has_method("freeze"):
+			f.freeze(1.0, false)
 
 
 static func lightning_charge(model: Node3D, duration := 0.75) -> void:
@@ -1184,23 +1352,26 @@ static func lightning_charge(model: Node3D, duration := 0.75) -> void:
 	var holder := Node3D.new()
 	model.add_child(holder)
 	var light := OmniLight3D.new()
-	light.light_color = Color(0.45, 0.82, 1.0)
-	light.light_energy = 2.4
-	light.omni_range = 6.5
+	light.light_color = Color(0.45, 0.84, 1.0)
+	light.light_energy = 2.6
+	light.omni_range = 7.0
 	light.position = Vector3(0.0, 1.3, 0.3)
 	holder.add_child(light)
 
-	var ticks := int(duration / 0.08)
+	var ticks := int(duration / 0.075)
 	for i in ticks:
-		tree.create_timer(float(i) * 0.08).timeout.connect(func():
+		tree.create_timer(float(i) * 0.075).timeout.connect(func():
 			if not is_instance_valid(holder) or not holder.is_inside_tree():
 				return
 			for k in 2:
 				var a := Vector3(randf_range(-0.55, 0.55), randf_range(0.5, 1.7), randf_range(-0.35, 0.55))
 				var b := Vector3(randf_range(-0.65, 0.65), randf_range(0.6, 1.8), randf_range(-0.35, 0.65))
-				var arc := _build_jagged_beam(a, b, 0.18, 5, 0.035, Color(0.55, 0.90, 1.0, 0.95))
-				holder.add_child(arc)
-				tree.create_timer(0.09).timeout.connect(arc.queue_free)
+				var mi := MeshInstance3D.new()
+				mi.material_override = _bolt_mat(Color(0.65, 0.90, 1.0, 0.95))
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				mi.mesh = bolt_mesh(_bolt_points(a, b, 6, 0.16), 0.032)
+				holder.add_child(mi)
+				tree.create_timer(0.08).timeout.connect(mi.queue_free)
 		)
 	tree.create_timer(duration + 0.08).timeout.connect(holder.queue_free)
 
@@ -1209,36 +1380,41 @@ static func lightning_bolt(parent: Node, start: Vector3, end: Vector3, shooter: 
 	if parent == null or not parent.is_inside_tree():
 		return
 	var tree := parent.get_tree()
-	var holder := Node3D.new()
-	parent.add_child(holder)
-
-	# Core white-hot bolt + outer electric blue jagged bolt + forks
-	var core := _build_jagged_beam(start, end, 0.42, 12, 0.09, Color(0.92, 0.98, 1.0, 1.0))
-	var glow := _build_jagged_beam(start, end, 0.58, 12, 0.22, Color(0.30, 0.72, 1.0, 0.72))
-	holder.add_child(glow)
-	holder.add_child(core)
-
-	for f in 2:
+	# Flickering main bolt + twin branching arcs
+	arc(parent, start, end, 0.32, 0.075, 0.55)
+	for _f in 2:
 		var mid := start.lerp(end, randf_range(0.35, 0.75))
-		var fork_end := mid + Vector3(randf_range(-3.5, 3.5), randf_range(-1.5, 2.5), randf_range(-3.5, 3.5))
-		holder.add_child(_build_jagged_beam(mid, fork_end, 0.35, 6, 0.05, Color(0.45, 0.84, 1.0, 0.85)))
+		var fork_end := mid + Vector3(randf_range(-3.2, 3.2), randf_range(-1.4, 2.2), randf_range(-3.2, 3.2))
+		arc(parent, mid, fork_end, 0.22, 0.04, 0.32)
 
 	var light := OmniLight3D.new()
-	light.light_color = Color(0.55, 0.88, 1.0)
-	light.light_energy = 5.0
+	light.light_color = Color(0.65, 0.88, 1.0)
+	light.light_energy = 5.5
 	light.omni_range = 14.0
-	holder.add_child(light)
+	parent.add_child(light)
 	light.global_position = end
+	var tw := light.create_tween()
+	tw.tween_property(light, "light_energy", 0.0, 0.28)
+	tw.tween_callback(light.queue_free)
 
-	ring(parent, end, Color(0.55, 0.90, 1.0, 0.95), 4.6, 0.32)
+	_sparks(parent, end, true)
 	ring(parent, start, Color(0.75, 0.95, 1.0, 0.85), 2.4, 0.22)
 	explode(parent, end, 4.2, damage, 3, shooter, true)
+	# Shock enemies in impact radius & chain lightning to another nearby enemy!
+	var primary_hit: Node3D = null
+	for f in tree.get_nodes_in_group("fighters"):
+		if f == shooter or f.get("dead") or not Teams.is_enemy(shooter, f) or not (f is Node3D):
+			continue
+		if (f as Node3D).global_position.distance_to(end) <= 4.5:
+			primary_hit = f as Node3D
+			if f.has_method("freeze"):
+				f.freeze(1.0, false)
+	if primary_hit != null:
+		chain_lightning(parent, primary_hit, shooter, damage * 0.5, 9.0)
 	hit_stop(tree, 0.06)
 
 	if shooter != null and shooter.has_node("/root/Audio"):
 		shooter.get_node("/root/Audio").call("hit", 3, end, true)
-
-	tree.create_timer(0.28).timeout.connect(holder.queue_free)
 
 
 # ---------- Metalbending (5th Element: Kuvira strips, spinning discs, steel barrage) ----------
@@ -1251,6 +1427,180 @@ static func _metal_mat() -> StandardMaterial3D:
 	mat.emission = Color(0.35, 0.42, 0.52)
 	mat.emission_energy_multiplier = 0.25
 	return mat
+
+
+static var _air_ribbon_mat_cache: ShaderMaterial = null
+
+static func _air_ribbon_mat() -> Material:
+	if _air_ribbon_mat_cache != null:
+		return _air_ribbon_mat_cache
+	if ResourceLoader.exists("res://scripts/air_ribbon.gdshader"):
+		var sh: Shader = load("res://scripts/air_ribbon.gdshader")
+		if sh != null:
+			var sm := ShaderMaterial.new()
+			sm.shader = sh
+			_air_ribbon_mat_cache = sm
+			return sm
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = Color(0.95, 0.98, 1.0, 0.55)
+	return m
+
+
+static func to_air_vfx(root: Node3D) -> void:
+	# Sleek, silky horizontal Avatar air blast (NO solid cone, pure wispy wind ribbons!)
+	for n in root.get_children():
+		if n is CollisionShape3D:
+			continue
+		if n is Node3D:
+			n.visible = false
+
+	var funnel := air_tornado(2.1, 0.16, 0.68, 7)
+	funnel.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
+	funnel.position = Vector3(0.0, 0.0, 0.9)
+	root.add_child(funnel)
+
+
+static func air_scooter() -> Node3D:
+	# Aang's iconic swirling Air Scooter ball of spinning wind rings!
+	var holder := Node3D.new()
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(0.92, 0.97, 1.0, 0.65)
+
+	var core := MeshInstance3D.new()
+	var sp := SphereMesh.new()
+	sp.radius = 0.42
+	sp.height = 0.84
+	core.mesh = sp
+	var cmat := StandardMaterial3D.new()
+	cmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	cmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	cmat.albedo_color = Color(0.90, 0.96, 1.0, 0.22)
+	core.material_override = cmat
+	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	core.position.y = 0.45
+	holder.add_child(core)
+
+	for i in 3:
+		var ring_m := MeshInstance3D.new()
+		var tor := TorusMesh.new()
+		tor.inner_radius = 0.44
+		tor.outer_radius = 0.54
+		ring_m.mesh = tor
+		ring_m.material_override = mat
+		ring_m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		ring_m.position.y = 0.45
+		ring_m.rotation_degrees = Vector3(float(i) * 58.0, float(i) * 40.0, float(i) * 35.0)
+		holder.add_child(ring_m)
+		var tw := ring_m.create_tween().set_loops()
+		tw.tween_property(ring_m, "rotation:y", TAU, 0.42 + float(i) * 0.08).as_relative()
+	return holder
+
+
+static func _wind_ribbon_mesh(radius: float, width: float, span_deg := 260.0, segs := 20) -> ArrayMesh:
+	# Smooth UV-mapped ribbon for the silky wispy air_ribbon.gdshader
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var span := deg_to_rad(span_deg)
+	var start_a := -span * 0.5
+	for i in segs:
+		var u0 := float(i) / float(segs)
+		var u1 := float(i + 1) / float(segs)
+		var a0 := start_a + span * u0
+		var a1 := start_a + span * u1
+		var w0 := (0.35 + 0.65 * sin(u0 * PI)) * width
+		var w1 := (0.35 + 0.65 * sin(u1 * PI)) * width
+		var y0 := u0 * 0.55
+		var y1 := u1 * 0.55
+		var p0_in := Vector3(cos(a0) * (radius - w0), y0, sin(a0) * (radius - w0))
+		var p0_out := Vector3(cos(a0) * (radius + w0), y0, sin(a0) * (radius + w0))
+		var p1_in := Vector3(cos(a1) * (radius - w1), y1, sin(a1) * (radius - w1))
+		var p1_out := Vector3(cos(a1) * (radius + w1), y1, sin(a1) * (radius + w1))
+
+		st.set_uv(Vector2(u0, 0.0)); st.add_vertex(p0_in)
+		st.set_uv(Vector2(u0, 1.0)); st.add_vertex(p0_out)
+		st.set_uv(Vector2(u1, 1.0)); st.add_vertex(p1_out)
+
+		st.set_uv(Vector2(u0, 0.0)); st.add_vertex(p0_in)
+		st.set_uv(Vector2(u1, 1.0)); st.add_vertex(p1_out)
+		st.set_uv(Vector2(u1, 0.0)); st.add_vertex(p1_in)
+	return st.commit()
+
+
+static func air_tornado(height := 5.0, bot_r := 0.35, top_r := 1.45, layers := 10) -> Node3D:
+	# Pure wispy Avatar-style wind vortex — ZERO solid cone, only flowing translucent air ribbons!
+	var holder := Node3D.new()
+	var mat := _air_ribbon_mat()
+
+	for i in layers:
+		var u := float(i) / maxf(float(layers - 1), 1.0)
+		var r := lerpf(bot_r, top_r, pow(u, 0.85))
+		var w := lerpf(bot_r * 0.45, top_r * 0.28, u)
+		var mi := MeshInstance3D.new()
+		mi.mesh = _wind_ribbon_mesh(r, w, 290.0, 20)
+		mi.material_override = mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.position.y = u * maxf(height - 0.35, 0.1)
+		mi.rotation = Vector3(randf_range(-0.12, 0.12), float(i) * 1.1, randf_range(-0.12, 0.12))
+		holder.add_child(mi)
+		var spd := lerpf(0.32, 0.56, u)
+		var tw := mi.create_tween().set_loops()
+		tw.tween_property(mi, "rotation:y", TAU, spd).as_relative()
+
+	return holder
+
+
+static func to_air_shield(root: Node3D) -> void:
+	# Replace old air_shield_vfx with Avatar-style swirling concentric wind-ribbon dome
+	var old_vis := root.get_node_or_null("Visual")
+	if old_vis != null:
+		old_vis.visible = false
+
+	var holder := Node3D.new()
+	holder.name = "AvatarAirShield"
+	holder.position = Vector3(0.0, 1.25, 0.0)
+	root.add_child(holder)
+
+	# Subtle translucent wind dome shell
+	var dome := MeshInstance3D.new()
+	var sp := SphereMesh.new()
+	sp.radius = 1.95
+	sp.height = 3.2
+	dome.mesh = sp
+	var dmat := StandardMaterial3D.new()
+	dmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	dmat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	dmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	dmat.albedo_color = Color(0.88, 0.96, 1.0, 0.14)
+	dome.material_override = dmat
+	dome.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	holder.add_child(dome)
+
+	var rmat := StandardMaterial3D.new()
+	rmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	rmat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	rmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	rmat.albedo_color = Color(0.94, 0.98, 1.0, 0.72)
+
+	# 5 tilted spinning wind ribbons wrapping around the fighter
+	for i in 5:
+		var mi := MeshInstance3D.new()
+		mi.mesh = _wind_ribbon_mesh(1.88, 0.22, 235.0, 18)
+		mi.material_override = rmat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.position.y = lerpf(-0.7, 0.6, float(i) / 4.0)
+		mi.rotation_degrees = Vector3(lerpf(-28.0, 28.0, float(i) / 4.0), float(i) * 72.0, lerpf(18.0, -18.0, float(i) / 4.0))
+		holder.add_child(mi)
+		var tw := mi.create_tween().set_loops()
+		tw.tween_property(mi, "rotation:y", TAU if i % 2 == 0 else -TAU, 0.55 + float(i) * 0.07).as_relative()
+
+	# Pop-in animation
+	holder.scale = Vector3.ONE * 0.2
+	holder.create_tween().tween_property(holder, "scale", Vector3.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 static func _build_steel_blade_mesh(length := 1.45, width := 0.22, thick := 0.06) -> ArrayMesh:

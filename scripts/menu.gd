@@ -81,13 +81,16 @@ func _build_title() -> void:
 func _build_story() -> void:
 	var box := _screen("story", "STORY MODE")
 	box.add_child(UiKit.label("Choose your fighter and travel across the Four Nations", 19, Color(0.85, 0.90, 0.98)))
-	var crow := HBoxContainer.new()
-	crow.add_theme_constant_override("separation", 10)
-	crow.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_child(crow)
+	var crow := GridContainer.new()
+	crow.columns = 3
+	crow.add_theme_constant_override("h_separation", 10)
+	crow.add_theme_constant_override("v_separation", 8)
+	var crow_center := CenterContainer.new()
+	crow_center.add_child(crow)
+	box.add_child(crow_center)
 	for i in GameState.CHARACTERS.size():
 		var cname: String = str(GameState.CHARACTERS[i]["name"])
-		var cb := UiKit.button(cname, _pick_character.bind(i), Color(0.22, 0.24, 0.34), Vector2(165, 48), 16)
+		var cb := UiKit.button(cname, _pick_character.bind(i), Color(0.22, 0.24, 0.34), Vector2(185, 42), 15)
 		crow.add_child(cb)
 		story_char_buttons.append(cb)
 	box.add_child(UiKit.button("Chapter 1: Southern Air Temple\nAir Monks & Master Tenzin", _start_story.bind(0), Color(0.74, 0.50, 0.16), Vector2(460, 62), 19))
@@ -157,13 +160,16 @@ func _build_character() -> void:
 		row.add_child(b)
 		el_buttons.append(b)
 	box.add_child(UiKit.label("Character", 22))
-	var crow := HBoxContainer.new()
-	crow.add_theme_constant_override("separation", 10)
-	crow.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_child(crow)
+	var crow := GridContainer.new()
+	crow.columns = 3
+	crow.add_theme_constant_override("h_separation", 10)
+	crow.add_theme_constant_override("v_separation", 8)
+	var crow_c := CenterContainer.new()
+	crow_c.add_child(crow)
+	box.add_child(crow_c)
 	for i in GameState.CHARACTERS.size():
 		var c: Dictionary = GameState.CHARACTERS[i]
-		var cb := UiKit.button(str(c["name"]), _pick_character.bind(i), Color(0.18, 0.22, 0.32), Vector2(180, 50), 18)
+		var cb := UiKit.button(str(c["name"]), _pick_character.bind(i), Color(0.18, 0.22, 0.32), Vector2(195, 44), 16)
 		crow.add_child(cb)
 		char_buttons.append(cb)
 	box.add_child(UiKit.label("Difficulty", 22))
@@ -186,6 +192,8 @@ func _pick_element(i: int) -> void:
 
 func _pick_character(i: int) -> void:
 	GameState.player_character = i
+	if i >= 0 and i < GameState.CHARACTERS.size() and GameState.CHARACTERS[i].has("element"):
+		GameState.player_element = int(GameState.CHARACTERS[i]["element"])
 	_refresh_selection()
 
 
