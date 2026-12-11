@@ -1,6 +1,6 @@
 extends Node
 
-const ELEMENT_NAMES := ["Air", "Water", "Earth", "Fire", "Metal"]
+const ELEMENT_NAMES := ["Air", "Water", "Earth", "Fire"]
 
 var match_active := false
 var in_arena := false

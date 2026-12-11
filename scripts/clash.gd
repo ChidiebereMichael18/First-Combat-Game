@@ -1,19 +1,17 @@
 class_name Clash
 extends RefCounted
 
-# Element numbers: 0 air, 1 water, 2 earth, 3 fire, 4 metal
+# Element numbers: 0 air, 1 water, 2 earth, 3 fire
 # Balanced elemental cycle:
 #   Water -> Fire (quenches flames)
-#   Fire  -> Air, Metal (burns wind & melts steel)
+#   Fire  -> Air (burns wind)
 #   Air   -> Earth (deflects/erodes rock)
 #   Earth -> Water (dams/shatters waves & ice)
-#   Metal -> Earth, Water (slices through stone & ice)
 const BEATS := {
 	0: [2],      # air beats earth
 	1: [3],      # water beats fire
 	2: [1],      # earth beats water
-	3: [0, 4],   # fire beats air and melts metal
-	4: [2, 1],   # metal slices earth and ice/water
+	3: [0],      # fire beats air
 }
 
 

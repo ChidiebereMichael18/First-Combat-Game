@@ -822,33 +822,85 @@ static func _water_ribbon_mat(scroll := 3.2, is_core := false) -> Material:
 	return m
 
 
-static func _water_helix_ribbon_mesh(height := 1.0, bot_r := 0.72, top_r := 0.85, turns := 1.15, width := 0.16, segs := 28) -> ArrayMesh:
-	# Tall spiraling anime-style water whip coiling upward and tapering to a sharp white-foam tip
+static func _water_spout_tube_mesh(height := 1.0, bot_r := 0.62, top_r := 0.28, segs_y := 22, segs_r := 14) -> ArrayMesh:
+	# Organic S-curved living waterspout (Korra Book 1 / Desna & Eska style — NOT a stiff cylinder/cone!)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for iy in segs_y:
+		var u0 := float(iy) / float(segs_y)
+		var u1 := float(iy + 1) / float(segs_y)
+		var y0 := u0 * height
+		var y1 := u1 * height
+		# Graceful S-curve centerline swaying organically like pumped water
+		var c0 := Vector3(sin(u0 * PI * 1.65) * 0.28 * sin(u0 * PI), y0, cos(u0 * PI * 1.4) * 0.16 * sin(u0 * PI))
+		var c1 := Vector3(sin(u1 * PI * 1.65) * 0.28 * sin(u1 * PI), y1, cos(u1 * PI * 1.4) * 0.16 * sin(u1 * PI))
+		# Flared ocean base, sculpted waist, pulsing liquid bulges
+		var r0 := lerpf(bot_r, top_r, pow(u0, 0.72)) + sin(u0 * PI * 4.0) * 0.045
+		var r1 := lerpf(bot_r, top_r, pow(u1, 0.72)) + sin(u1 * PI * 4.0) * 0.045
+		for ir in segs_r:
+			var v0 := float(ir) / float(segs_r)
+			var v1 := float(ir + 1) / float(segs_r)
+			var a0 := v0 * TAU
+			var a1 := v1 * TAU
+			var p00 := c0 + Vector3(cos(a0) * r0, 0.0, sin(a0) * r0)
+			var p01 := c0 + Vector3(cos(a1) * r0, 0.0, sin(a1) * r0)
+			var p10 := c1 + Vector3(cos(a0) * r1, 0.0, sin(a0) * r1)
+			var p11 := c1 + Vector3(cos(a1) * r1, 0.0, sin(a1) * r1)
+
+			st.set_uv(Vector2(u0, v0)); st.add_vertex(p00)
+			st.set_uv(Vector2(u0, v1)); st.add_vertex(p01)
+			st.set_uv(Vector2(u1, v1)); st.add_vertex(p11)
+
+			st.set_uv(Vector2(u0, v0)); st.add_vertex(p00)
+			st.set_uv(Vector2(u1, v1)); st.add_vertex(p11)
+			st.set_uv(Vector2(u1, v0)); st.add_vertex(p10)
+	st.generate_normals()
+	return st.commit()
+
+
+static func _water_whip_mesh(length := 3.6, width := 0.26, segs := 20) -> ArrayMesh:
+	# Sinuous Korra water whip ribbon snaking along -Z with a razor-sharp seafoam lash tip
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in segs:
 		var u0 := float(i) / float(segs)
 		var u1 := float(i + 1) / float(segs)
-		var a0 := u0 * TAU * turns
-		var a1 := u1 * TAU * turns
-		# Flare slightly wider near mid-upper section like a dynamic Avatar water spout
-		var r0 := lerpf(bot_r, top_r, u0) + sin(u0 * PI) * 0.22
-		var r1 := lerpf(bot_r, top_r, u1) + sin(u1 * PI) * 0.22
-		var y0 := u0 * height
-		var y1 := u1 * height
-		# Taper cleanly to a razor-sharp whip tip at the top
-		var w0 := width * sin(pow(u0, 0.75) * PI)
-		var w1 := width * sin(pow(u1, 0.75) * PI)
+		var z0 := lerpf(length * 0.45, -length * 0.55, u0)
+		var z1 := lerpf(length * 0.45, -length * 0.55, u1)
+		var x0 := sin(u0 * TAU * 1.15) * 0.28 * sin(u0 * PI)
+		var x1 := sin(u1 * TAU * 1.15) * 0.28 * sin(u1 * PI)
+		var y0 := cos(u0 * TAU * 0.9) * 0.14 * sin(u0 * PI)
+		var y1 := cos(u1 * TAU * 0.9) * 0.14 * sin(u1 * PI)
+		var w0 := width * sin(pow(u0, 0.7) * PI)
+		var w1 := width * sin(pow(u1, 0.7) * PI)
 
-		var c0 := Vector3(cos(a0) * r0, y0, sin(a0) * r0)
-		var c1 := Vector3(cos(a1) * r1, y1, sin(a1) * r1)
-		var rad0 := Vector3(cos(a0), 0.18, sin(a0)).normalized()
-		var rad1 := Vector3(cos(a1), 0.18, sin(a1)).normalized()
+		st.set_uv(Vector2(u0, 0.0)); st.add_vertex(Vector3(x0 - w0, y0, z0))
+		st.set_uv(Vector2(u0, 1.0)); st.add_vertex(Vector3(x0 + w0, y0, z0))
+		st.set_uv(Vector2(u1, 1.0)); st.add_vertex(Vector3(x1 + w1, y1, z1))
 
-		var p0_in := c0 - rad0 * w0
-		var p0_out := c0 + rad0 * w0 + Vector3(0.0, w0 * 0.55, 0.0)
-		var p1_in := c1 - rad1 * w1
-		var p1_out := c1 + rad1 * w1 + Vector3(0.0, w1 * 0.55, 0.0)
+		st.set_uv(Vector2(u0, 0.0)); st.add_vertex(Vector3(x0 - w0, y0, z0))
+		st.set_uv(Vector2(u1, 1.0)); st.add_vertex(Vector3(x1 + w1, y1, z1))
+		st.set_uv(Vector2(u1, 0.0)); st.add_vertex(Vector3(x1 - w1, y1, z1))
+	st.generate_normals()
+	return st.commit()
+
+
+static func _water_crescent_mesh(radius := 1.25, width := 0.34, span_deg := 145.0, segs := 18) -> ArrayMesh:
+	# Wide slicing anime water crescent blade (Korra pro-bending / Unalaq water slice)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var span := deg_to_rad(span_deg)
+	for i in segs:
+		var u0 := float(i) / float(segs)
+		var u1 := float(i + 1) / float(segs)
+		var a0 := -span * 0.5 + span * u0
+		var a1 := -span * 0.5 + span * u1
+		var w0 := width * sin(u0 * PI)
+		var w1 := width * sin(u1 * PI)
+		var p0_in := Vector3(sin(a0) * (radius - w0), 0.0, -cos(a0) * (radius - w0) + radius * 0.65)
+		var p0_out := Vector3(sin(a0) * (radius + w0), 0.08 * sin(u0 * PI), -cos(a0) * (radius + w0) + radius * 0.65)
+		var p1_in := Vector3(sin(a1) * (radius - w1), 0.0, -cos(a1) * (radius - w1) + radius * 0.65)
+		var p1_out := Vector3(sin(a1) * (radius + w1), 0.08 * sin(u1 * PI), -cos(a1) * (radius + w1) + radius * 0.65)
 
 		st.set_uv(Vector2(u0, 0.0)); st.add_vertex(p0_in)
 		st.set_uv(Vector2(u0, 1.0)); st.add_vertex(p0_out)
@@ -857,57 +909,247 @@ static func _water_helix_ribbon_mesh(height := 1.0, bot_r := 0.72, top_r := 0.85
 		st.set_uv(Vector2(u0, 0.0)); st.add_vertex(p0_in)
 		st.set_uv(Vector2(u1, 1.0)); st.add_vertex(p1_out)
 		st.set_uv(Vector2(u1, 0.0)); st.add_vertex(p1_in)
+	st.generate_normals()
 	return st.commit()
 
 
+static func _water_tube_blast_mesh(length := 3.4, head_r := 0.34, tail_r := 0.08, segs_z := 18, segs_r := 12) -> ArrayMesh:
+	# Volumetric glossy S-curved water jet tube (exact same rich liquid look as Korra's waterspout, flying forward!)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for iz in segs_z:
+		var u0 := float(iz) / float(segs_z)
+		var u1 := float(iz + 1) / float(segs_z)
+		var z0 := lerpf(length * 0.55, -length * 0.45, u0)
+		var z1 := lerpf(length * 0.55, -length * 0.45, u1)
+		var c0 := Vector3(sin(u0 * TAU * 0.85) * 0.22 * sin(u0 * PI), cos(u0 * PI * 1.4) * 0.12 * sin(u0 * PI), z0)
+		var c1 := Vector3(sin(u1 * TAU * 0.85) * 0.22 * sin(u1 * PI), cos(u1 * PI * 1.4) * 0.12 * sin(u1 * PI), z1)
+		# Sleek teardrop-whip profile: tapered tail -> plump glossy head -> rounded tip
+		var r0 := lerpf(tail_r, head_r, pow(sin(u0 * PI * 0.88), 0.75))
+		var r1 := lerpf(tail_r, head_r, pow(sin(u1 * PI * 0.88), 0.75))
+		for ir in segs_r:
+			var v0 := float(ir) / float(segs_r)
+			var v1 := float(ir + 1) / float(segs_r)
+			var a0 := v0 * TAU
+			var a1 := v1 * TAU
+			var p00 := c0 + Vector3(cos(a0) * r0, sin(a0) * r0, 0.0)
+			var p01 := c0 + Vector3(cos(a1) * r0, sin(a1) * r0, 0.0)
+			var p10 := c1 + Vector3(cos(a0) * r1, sin(a0) * r1, 0.0)
+			var p11 := c1 + Vector3(cos(a1) * r1, sin(a1) * r1, 0.0)
+			st.set_uv(Vector2(u0, v0)); st.add_vertex(p00)
+			st.set_uv(Vector2(u0, v1)); st.add_vertex(p01)
+			st.set_uv(Vector2(u1, v1)); st.add_vertex(p11)
+			st.set_uv(Vector2(u0, v0)); st.add_vertex(p00)
+			st.set_uv(Vector2(u1, v1)); st.add_vertex(p11)
+			st.set_uv(Vector2(u1, v0)); st.add_vertex(p10)
+	st.generate_normals()
+	return st.commit()
+
+
+static func to_water_vfx(root: Node3D, kind := "whip") -> void:
+	# Rich glossy Legend of Korra waterbending projectiles matching the waterspout's deep blue + white foam look!
+	for n in root.get_children():
+		if n is CollisionShape3D:
+			continue
+		if n is Node3D:
+			n.visible = false
+
+	var cmat := _water_ribbon_mat(4.2, true)
+	var rmat := _water_ribbon_mat(4.8, false)
+
+	match kind:
+		"whip":
+			# Glossy volumetric S-curved water whip tube + swirling crescent collar at the head
+			var tube := MeshInstance3D.new()
+			tube.mesh = _water_tube_blast_mesh(3.6, 0.34, 0.07, 18, 12)
+			tube.material_override = cmat
+			tube.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			root.add_child(tube)
+			var tw := tube.create_tween().set_loops()
+			tw.tween_property(tube, "rotation:z", TAU, 0.55).as_relative()
+
+			var collar := MeshInstance3D.new()
+			collar.mesh = _water_crescent_mesh(0.55, 0.24, 290.0, 18)
+			collar.material_override = rmat
+			collar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			collar.position.z = -1.1
+			collar.rotation_degrees.x = 90.0
+			root.add_child(collar)
+			var ctw := collar.create_tween().set_loops()
+			ctw.tween_property(collar, "rotation:y", TAU, 0.42).as_relative()
+		"slash":
+			# Volumetric glossy water crescent blade + trailing liquid stream
+			var tube := MeshInstance3D.new()
+			tube.mesh = _water_tube_blast_mesh(2.4, 0.28, 0.06, 14, 10)
+			tube.material_override = cmat
+			tube.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			root.add_child(tube)
+
+			for k in 2:
+				var arc := MeshInstance3D.new()
+				arc.mesh = _water_crescent_mesh(1.25 - float(k) * 0.2, 0.38, 165.0, 20)
+				arc.material_override = cmat if k == 0 else rmat
+				arc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				arc.rotation_degrees.z = (-22.0 if k == 0 else 18.0)
+				root.add_child(arc)
+		"ice":
+			# Phase-shift: 3 gleaming crystal ice daggers surging out of a glossy ocean-blue water jet tail!
+			var imat := _ice_crystal_mat()
+			for i in 3:
+				var shard := MeshInstance3D.new()
+				var cm := CylinderMesh.new()
+				cm.top_radius = 0.0
+				cm.bottom_radius = 0.16 if i == 0 else 0.10
+				cm.height = 1.75 if i == 0 else 1.25
+				cm.radial_segments = 6
+				shard.mesh = cm
+				shard.material_override = imat
+				shard.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				shard.rotation_degrees.x = -90.0
+				var side := 0.0 if i == 0 else (-0.36 if i == 1 else 0.36)
+				shard.position = Vector3(side, 0.06 if i == 0 else -0.05, -0.35 if i == 0 else -0.05)
+				root.add_child(shard)
+			var tail := MeshInstance3D.new()
+			tail.mesh = _water_tube_blast_mesh(2.5, 0.26, 0.06, 14, 10)
+			tail.material_override = cmat
+			tail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			tail.position.z = 0.85
+			root.add_child(tail)
+		"wave":
+			# Heavy Korra Tidal Wave Crest: thick volumetric water core + 3 curling ocean arcs + 3 ice spikes!
+			var core := MeshInstance3D.new()
+			core.mesh = _water_tube_blast_mesh(3.0, 0.55, 0.16, 16, 12)
+			core.material_override = cmat
+			core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			root.add_child(core)
+			for i in 3:
+				var arc := MeshInstance3D.new()
+				arc.mesh = _water_crescent_mesh(1.55 + float(i) * 0.22, 0.48, 170.0, 22)
+				arc.material_override = cmat if i != 1 else rmat
+				arc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				arc.position = Vector3(0.0, float(i) * 0.22 - 0.15, float(i) * 0.18)
+				arc.rotation_degrees.x = -18.0 + float(i) * 9.0
+				root.add_child(arc)
+			var imat := _ice_crystal_mat()
+			for j in 3:
+				var sp := MeshInstance3D.new()
+				var cm := CylinderMesh.new()
+				cm.top_radius = 0.0
+				cm.bottom_radius = 0.16
+				cm.height = 1.35
+				cm.radial_segments = 6
+				sp.mesh = cm
+				sp.material_override = imat
+				sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				sp.position = Vector3(lerpf(-0.7, 0.7, float(j) / 2.0), 0.35, -0.35)
+				sp.rotation_degrees = Vector3(-55.0, lerpf(18.0, -18.0, float(j) / 2.0), 0.0)
+				root.add_child(sp)
+
+
+static func water_geyser_special() -> Node3D:
+	# Water Special (K): Massive glossy Korra waterspout geyser + swirling tidal whirlpool + flash-frozen ice spikes!
+	var vis := Node3D.new()
+	var cmat := _water_ribbon_mat(4.2, true)
+	var rmat := _water_ribbon_mat(3.8, false)
+
+	# 1. Towering S-curved ocean-blue geyser column (exact Image 2 glossy look, 5.2m tall!)
+	var geyser := MeshInstance3D.new()
+	geyser.mesh = _water_spout_tube_mesh(5.2, 1.15, 0.48, 24, 16)
+	geyser.material_override = cmat
+	geyser.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	vis.add_child(geyser)
+	var gtw := geyser.create_tween().set_loops()
+	gtw.tween_property(geyser, "rotation:y", TAU, 0.72).as_relative()
+
+	# 2. Swirling rich-blue tidal whirlpool crescents at the base & mid-height
+	for j in 2:
+		var eddy := MeshInstance3D.new()
+		eddy.mesh = _water_crescent_mesh(1.85 - float(j) * 0.45, 0.42, 310.0, 24)
+		eddy.material_override = cmat if j == 0 else rmat
+		eddy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		eddy.position.y = 0.12 + float(j) * 1.45
+		vis.add_child(eddy)
+		var etw := eddy.create_tween().set_loops()
+		etw.tween_property(eddy, "rotation:y", -TAU if j == 0 else TAU, 0.52 + float(j) * 0.1).as_relative()
+
+	# 3. Ring of gleaming crystal ice spikes bursting out around the geyser base
+	var imat := _ice_crystal_mat()
+	for i in 6:
+		var a := TAU * float(i) / 6.0
+		var sp := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.0
+		cm.bottom_radius = 0.34
+		cm.height = randf_range(2.2, 3.2)
+		cm.radial_segments = 6
+		sp.mesh = cm
+		sp.material_override = imat
+		sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		sp.position = Vector3(cos(a) * 1.25, cm.height * 0.42, sin(a) * 1.25)
+		sp.rotation = Vector3(sin(a) * 0.28, a, -cos(a) * 0.28)
+		vis.add_child(sp)
+
+	return vis
+
+
 static func water_column() -> Node3D:
-	# Avatar / Flowbound-style surging water spout: translucent cyan core + 4 spiraling white-foam water whips!
+	# Authentic Legend of Korra Waterspout: undulating S-curved living water pillar + 2 trailing Octopus water-whips + mist droplets!
 	var holder := Node3D.new()
 	var spout := Node3D.new()
 	holder.add_child(spout)
 
-	# Surging inner water column (narrower at top under feet, flared at base)
+	# 1. Undulating S-curved ocean water pillar (NO stiff cylinder/cone!)
 	var core := MeshInstance3D.new()
-	var cyl := CylinderMesh.new()
-	cyl.top_radius = 0.28
-	cyl.bottom_radius = 0.56
-	cyl.height = 1.0
-	cyl.radial_segments = 20
-	cyl.cap_top = false
-	cyl.cap_bottom = false
-	core.mesh = cyl
+	core.mesh = _water_spout_tube_mesh(1.0, 0.64, 0.26, 22, 14)
 	core.material_override = _water_ribbon_mat(3.8, true)
 	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	core.position.y = 0.5
 	spout.add_child(core)
 	var ctw := core.create_tween().set_loops()
-	ctw.tween_property(core, "rotation:y", TAU, 0.75).as_relative()
+	ctw.tween_property(core, "rotation:y", TAU, 0.95).as_relative()
 
-	# 4 tall spiraling white-tipped water ribbons coiling upward past the bender's feet
+	# 2. Two graceful Korra/Ming-Hua water-whip tendrils flaring near the top of the spout
 	var rmat := _water_ribbon_mat(3.4, false)
-	for i in 4:
-		var whip := MeshInstance3D.new()
-		var bot_r := 0.52 + float(i % 2) * 0.16
-		var top_r := 0.72 + float(i % 2) * 0.24
-		whip.mesh = _water_helix_ribbon_mesh(1.18, bot_r, top_r, 1.05 + float(i % 2) * 0.25, 0.16, 28)
-		whip.material_override = rmat
-		whip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		whip.rotation.y = TAU * float(i) / 4.0
-		spout.add_child(whip)
-		var tw := whip.create_tween().set_loops()
-		tw.tween_property(whip, "rotation:y", TAU, 0.58 + float(i) * 0.07).as_relative()
+	for i in 2:
+		var tendril := MeshInstance3D.new()
+		tendril.mesh = _water_whip_mesh(1.9, 0.16, 16)
+		tendril.material_override = rmat
+		tendril.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		tendril.position = Vector3(0.0, 0.88, 0.0)
+		tendril.rotation_degrees = Vector3(28.0, float(i) * 180.0, 22.0 if i == 0 else -22.0)
+		spout.add_child(tendril)
+		var ttw := tendril.create_tween().set_loops()
+		ttw.tween_property(tendril, "rotation:y", TAU, 0.85 + float(i) * 0.15).as_relative()
 
-	# Swirling seafoam splash rings at the base of the spout
-	for j in 2:
-		var base_r := MeshInstance3D.new()
-		base_r.mesh = _wind_ribbon_mesh(0.75 + float(j) * 0.32, 0.22, 280.0, 20)
-		base_r.material_override = rmat
-		base_r.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		base_r.position.y = 0.08 + float(j) * 0.1
-		base_r.rotation.y = float(j) * PI
-		holder.add_child(base_r)
-		var btw := base_r.create_tween().set_loops()
-		btw.tween_property(base_r, "rotation:y", -TAU if j == 0 else TAU, 0.52 + float(j) * 0.12).as_relative()
+	# 3. Swirling tidal eddy & foaming base pool on the ground
+	var eddy := MeshInstance3D.new()
+	eddy.mesh = _water_crescent_mesh(0.92, 0.28, 320.0, 24)
+	eddy.material_override = rmat
+	eddy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	eddy.position.y = 0.08
+	holder.add_child(eddy)
+	var etw := eddy.create_tween().set_loops()
+	etw.tween_property(eddy, "rotation:y", -TAU, 0.62).as_relative()
+
+	# 4. Subtle mist/spray droplets cascading off the spout
+	var spray := CPUParticles3D.new()
+	spray.amount = 18
+	spray.lifetime = 0.55
+	spray.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
+	spray.emission_ring_radius = 0.55
+	spray.emission_ring_height = 0.35
+	spray.direction = Vector3(0.0, 1.0, 0.0)
+	spray.spread = 55.0
+	spray.initial_velocity_min = 1.4
+	spray.initial_velocity_max = 3.2
+	spray.gravity = Vector3(0.0, -7.5, 0.0)
+	var drop := SphereMesh.new()
+	drop.radius = 0.045
+	drop.height = 0.09
+	drop.material = _unshaded()
+	spray.mesh = drop
+	spray.color = Color(0.75, 0.95, 1.0, 0.75)
+	spray.position.y = 0.25
+	holder.add_child(spray)
 
 	holder.set_meta("spout", spout)
 	return holder
@@ -920,78 +1162,77 @@ static func set_water_column_height(holder: Node3D, h: float) -> void:
 
 
 static func water_surf() -> Node3D:
-	# Stylized flowing water wave & wake ribbons under the bender's feet while surfing (Shift)
+	# Korra's curling tidal crest wave + white-foam wake beneath your feet while surfing (Shift)
 	var holder := Node3D.new()
-	var rmat := _water_ribbon_mat(4.2, false)
-	var cmat := _water_ribbon_mat(3.6, true)
+	var rmat := _water_ribbon_mat(4.4, false)
+	var cmat := _water_ribbon_mat(3.8, true)
 
-	# Curved liquid surfboard wave under feet
+	# Curling ocean wave crest under the feet
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var segs := 14
+	var segs := 16
 	for i in segs:
 		var u0 := float(i) / float(segs)
 		var u1 := float(i + 1) / float(segs)
-		var z0 := lerpf(1.35, -1.65, u0)
-		var z1 := lerpf(1.35, -1.65, u1)
-		var y0 := 0.24 * sin(u0 * PI) + (0.28 * pow(1.0 - u0, 2.0))
-		var y1 := 0.24 * sin(u1 * PI) + (0.28 * pow(1.0 - u1, 2.0))
-		var w0 := 0.62 * sin(pow(u0, 0.6) * PI) + 0.12
-		var w1 := 0.62 * sin(pow(u1, 0.6) * PI) + 0.12
+		var z0 := lerpf(1.45, -1.85, u0)
+		var z1 := lerpf(1.45, -1.85, u1)
+		var y0 := 0.26 * sin(u0 * PI) + (0.38 * pow(1.0 - u0, 2.2))
+		var y1 := 0.26 * sin(u1 * PI) + (0.38 * pow(1.0 - u1, 2.2))
+		var w0 := 0.68 * sin(pow(u0, 0.55) * PI) + 0.14
+		var w1 := 0.68 * sin(pow(u1, 0.55) * PI) + 0.14
 		st.set_uv(Vector2(u0, 0.0)); st.add_vertex(Vector3(-w0, y0, z0))
 		st.set_uv(Vector2(u0, 1.0)); st.add_vertex(Vector3(w0, y0, z0))
 		st.set_uv(Vector2(u1, 1.0)); st.add_vertex(Vector3(w1, y1, z1))
 		st.set_uv(Vector2(u0, 0.0)); st.add_vertex(Vector3(-w0, y0, z0))
 		st.set_uv(Vector2(u1, 1.0)); st.add_vertex(Vector3(w1, y1, z1))
 		st.set_uv(Vector2(u1, 0.0)); st.add_vertex(Vector3(-w1, y1, z1))
+	st.generate_normals()
 	var wave := MeshInstance3D.new()
 	wave.mesh = st.commit()
 	wave.material_override = cmat
 	wave.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	holder.add_child(wave)
 
-	# 3 swirling seafoam wake ribbons hugging the sides of the wave
-	for k in 3:
-		var rib := MeshInstance3D.new()
-		rib.mesh = _wind_ribbon_mesh(0.68 + float(k) * 0.22, 0.20, 220.0, 18)
-		rib.material_override = rmat
-		rib.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		rib.position = Vector3(0.0, 0.16 + float(k) * 0.08, -0.15 * float(k))
-		rib.rotation_degrees = Vector3(12.0, float(k) * 120.0, -8.0 if k % 2 == 0 else 8.0)
-		holder.add_child(rib)
-		var tw := rib.create_tween().set_loops()
-		tw.tween_property(rib, "rotation:y", TAU if k % 2 == 0 else -TAU, 0.45 + float(k) * 0.08).as_relative()
+	# Twin sweeping side spray whips streaming backward off the wave
+	for s in [-1.0, 1.0]:
+		var whip := MeshInstance3D.new()
+		whip.mesh = _water_whip_mesh(2.5, 0.20, 16)
+		whip.material_override = rmat
+		whip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		whip.position = Vector3(s * 0.52, 0.22, -0.35)
+		whip.rotation_degrees = Vector3(8.0, s * 14.0, s * 28.0)
+		holder.add_child(whip)
 
 	return holder
 
 
 static func water_dodge_burst(parent: Node, pos: Vector3) -> void:
-	# Quick swirling anime water-ribbon burst around the bender when dodging (Q)
+	# Korra liquid-crescent & mist phase-dodge burst (Q)
 	if parent == null or not parent.is_inside_tree():
 		return
 	var holder := Node3D.new()
 	parent.add_child(holder)
-	holder.global_position = pos + Vector3(0.0, 0.85, 0.0)
-	var rmat := _water_ribbon_mat(4.5, false)
-	for i in 3:
+	holder.global_position = pos + Vector3(0.0, 0.9, 0.0)
+	var rmat := _water_ribbon_mat(4.8, false)
+	for i in 2:
 		var mi := MeshInstance3D.new()
-		mi.mesh = _wind_ribbon_mesh(0.95 + float(i) * 0.25, 0.24, 240.0, 18)
+		mi.mesh = _water_crescent_mesh(1.05 + float(i) * 0.28, 0.28, 220.0, 20)
 		mi.material_override = rmat
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.rotation_degrees = Vector3(lerpf(-25.0, 25.0, float(i) / 2.0), float(i) * 120.0, lerpf(20.0, -20.0, float(i) / 2.0))
+		mi.rotation_degrees = Vector3(lerpf(-22.0, 22.0, float(i)), float(i) * 180.0, lerpf(18.0, -18.0, float(i)))
 		holder.add_child(mi)
 		var tw := mi.create_tween().set_loops()
-		tw.tween_property(mi, "rotation:y", TAU, 0.34).as_relative()
+		tw.tween_property(mi, "rotation:y", TAU, 0.36).as_relative()
 	holder.scale = Vector3.ONE * 0.35
 	var mtw := holder.create_tween()
-	mtw.tween_property(holder, "scale", Vector3.ONE * 1.45, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	mtw.tween_property(holder, "scale", Vector3.ONE * 1.45, 0.26).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	mtw.tween_property(holder, "scale", Vector3.ONE * 0.05, 0.14)
 	mtw.tween_callback(holder.queue_free)
-	ring(parent, pos + Vector3(0.0, 0.1, 0.0), Color(0.45, 0.88, 1.0, 0.78), 2.6, 0.30)
+	ring(parent, pos + Vector3(0.0, 0.1, 0.0), Color(0.25, 0.78, 1.0, 0.8), 2.5, 0.28)
 
 
 static func to_water_shield(root: Node3D) -> void:
-	# Stylized swirling liquid water dome + orbiting white-foamed water ribbons!
+	# Korra Phase-Shift Barrier: surging curved water wall that flash-freezes into jagged translucent crystal ice slabs!
 	for n in root.get_children():
 		if n is CollisionShape3D:
 			continue
@@ -999,37 +1240,41 @@ static func to_water_shield(root: Node3D) -> void:
 			n.visible = false
 
 	var holder := Node3D.new()
-	holder.name = "AvatarWaterShield"
-	holder.position = Vector3(0.0, 1.35, 0.0)
+	holder.name = "KorraIceWaterWall"
 	root.add_child(holder)
 
-	var dome := MeshInstance3D.new()
-	var sp := SphereMesh.new()
-	sp.radius = 1.9
-	sp.height = 3.1
-	dome.mesh = sp
-	var dmat := StandardMaterial3D.new()
-	dmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	dmat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	dmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	dmat.albedo_color = Color(0.18, 0.68, 0.98, 0.22)
-	dome.material_override = dmat
-	dome.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	holder.add_child(dome)
+	# 7 jagged crystal ice slabs arranged in a protective crescent arc
+	var imat := _ice_crystal_mat()
+	for i in 7:
+		var t := float(i) / 6.0
+		var ang := lerpf(-0.95, 0.95, t)
+		var h := lerpf(2.1, 3.25, sin(t * PI))
+		var slab := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.08
+		cm.bottom_radius = 0.42
+		cm.height = h
+		cm.radial_segments = 6
+		slab.mesh = cm
+		slab.material_override = imat
+		slab.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		slab.position = Vector3(sin(ang) * 2.1, h * 0.46, -cos(ang) * 0.75 + 0.55)
+		slab.rotation = Vector3(randf_range(-0.12, 0.12), ang, randf_range(-0.1, 0.1))
+		holder.add_child(slab)
 
-	var rmat := _water_ribbon_mat(3.6, false)
-	for i in 5:
-		var mi := MeshInstance3D.new()
-		mi.mesh = _wind_ribbon_mesh(1.85, 0.26, 250.0, 20)
-		mi.material_override = rmat
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.position.y = lerpf(-0.75, 0.65, float(i) / 4.0)
-		mi.rotation_degrees = Vector3(lerpf(-26.0, 26.0, float(i) / 4.0), float(i) * 72.0, lerpf(16.0, -16.0, float(i) / 4.0))
-		holder.add_child(mi)
-		var tw := mi.create_tween().set_loops()
-		tw.tween_property(mi, "rotation:y", TAU if i % 2 == 0 else -TAU, 0.52 + float(i) * 0.07).as_relative()
+	# Orbiting liquid water ribbon guarding the ice wall (signature Water -> Ice phase shift!)
+	var rmat := _water_ribbon_mat(3.8, false)
+	for j in 2:
+		var arc := MeshInstance3D.new()
+		arc.mesh = _water_crescent_mesh(2.25, 0.28, 165.0, 20)
+		arc.material_override = rmat
+		arc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		arc.position = Vector3(0.0, 0.85 + float(j) * 0.95, 0.65)
+		arc.rotation_degrees.z = -10.0 if j == 0 else 12.0
+		holder.add_child(arc)
 
-	holder.scale = Vector3.ONE * 0.2
+	# Dramatic rapid flash-freeze rise from the floor
+	holder.scale = Vector3(1.0, 0.05, 1.0)
 	holder.create_tween().tween_property(holder, "scale", Vector3.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
@@ -1107,67 +1352,29 @@ static func fire_wheel(root: Node3D) -> void:
 		p.emitting = true
 
 
-static func water_float(model: Node3D, grow_time := 0.75) -> Node3D:
-	# Katara/Korra-style swirling water ribbon ring orbiting the bender
+static func water_float(model: Node3D, grow_time := 0.55) -> Node3D:
+	# Rich ocean-blue + glowing white-foam Korra water ribbons orbiting cleanly around the bender (matching the waterspout!)
 	var holder := Node3D.new()
 	model.add_child(holder)
-	holder.position = Vector3(0.0, 1.25, 0.15)
+	holder.position = Vector3(0.0, 1.2, 0.0)
 
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.45, 0.84, 1.0, 0.62)
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.roughness = 0.06
-	mat.emission_enabled = true
-	mat.emission = Color(0.25, 0.65, 1.0)
-	mat.emission_energy_multiplier = 0.35
-	var use_mat: Material = water_mat if water_mat != null else mat
-
+	var cmat := _water_ribbon_mat(4.2, true)
 	var orbit := Node3D.new()
 	holder.add_child(orbit)
 
-	# Tilted flowing water ring around the body
-	var ring_m := MeshInstance3D.new()
-	var tor := TorusMesh.new()
-	tor.inner_radius = 0.78
-	tor.outer_radius = 0.94
-	tor.rings = 24
-	tor.ring_segments = 12
-	ring_m.mesh = tor
-	ring_m.material_override = use_mat
-	ring_m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	ring_m.rotation_degrees = Vector3(18.0, 0.0, -14.0)
-	orbit.add_child(ring_m)
-
-	# Second counter-tilted thin water ribbon + orbiting water droplets
-	var ring2 := MeshInstance3D.new()
-	var tor2 := TorusMesh.new()
-	tor2.inner_radius = 0.68
-	tor2.outer_radius = 0.76
-	tor2.rings = 20
-	tor2.ring_segments = 10
-	ring2.mesh = tor2
-	ring2.material_override = use_mat
-	ring2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	ring2.rotation_degrees = Vector3(-22.0, 40.0, 16.0)
-	orbit.add_child(ring2)
-
 	for i in 2:
-		var a := float(i) * PI
-		var orb := MeshInstance3D.new()
-		var sp := SphereMesh.new()
-		sp.radius = 0.16
-		sp.height = 0.32
-		orb.mesh = sp
-		orb.material_override = use_mat
-		orb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		orb.position = Vector3(cos(a) * 0.86, 0.12 if i == 0 else -0.12, sin(a) * 0.86)
-		orbit.add_child(orb)
+		var arc := MeshInstance3D.new()
+		arc.mesh = _water_crescent_mesh(0.95 + float(i) * 0.18, 0.22, 240.0, 22)
+		arc.material_override = cmat
+		arc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		arc.position.y = -0.15 + float(i) * 0.32
+		arc.rotation_degrees = Vector3(18.0 if i == 0 else -20.0, float(i) * 180.0, -14.0 if i == 0 else 16.0)
+		orbit.add_child(arc)
 
-	# Continuous swirling rotation + smooth rise-in
-	holder.scale = Vector3.ONE * 0.15
+	holder.scale = Vector3.ONE * 0.18
 	holder.create_tween().tween_property(holder, "scale", Vector3.ONE, grow_time).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	var spin := orbit.create_tween().set_loops()
-	spin.tween_property(orbit, "rotation:y", TAU, 0.95).as_relative()
+	spin.tween_property(orbit, "rotation:y", TAU, 0.72).as_relative()
 	return holder
 
 

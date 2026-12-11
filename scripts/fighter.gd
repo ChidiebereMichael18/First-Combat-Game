@@ -766,7 +766,7 @@ func _water_freeze() -> void:
 	Fx.ring(get_parent(), pos + Vector3(0, 0.08, 0), Color(Fx.COLORS[WATER], 0.7), 2.8, 0.8)
 	Zone.create(get_parent(), pos, self, WATER, {
 		"delay": 0.8, "duration": 1.0, "radius": 2.6, "height": 5.0,
-		"start_damage": 8.0 * float(DIFF[difficulty]["dmg"]), "freeze_time": 2.0, "rise_visual": true}, Fx.ice_spikes())
+		"start_damage": 8.0 * float(DIFF[difficulty]["dmg"]), "freeze_time": 2.0, "rise_visual": true}, Fx.water_geyser_special())
 
 
 # Earth: earthBlock or uppercut (random), rocks throw the target up, then a flying kick
@@ -1003,24 +1003,27 @@ func knock_down(dir := Vector3.ZERO) -> void:
 	var fall_clip := _clip(["fall", "Fall"])
 	var rise_clip := _clip(["rise", "Rise"])
 	if fall_clip != "" and rise_clip != "":
+		var fa := anim.get_animation(fall_clip)
+		var ra := anim.get_animation(rise_clip)
 		anim.speed_scale = 1.0
-		anim.get_animation(fall_clip).loop_mode = Animation.LOOP_NONE
+		fa.loop_mode = Animation.LOOP_NONE
 		current_anim = fall_clip
 		anim.stop()
 		anim.play(fall_clip, 0.0, 1.0)
-		await anim.animation_finished
-		if move_id != my or dead:
+		await get_tree().create_timer(clampf(fa.length, 0.35, 1.25)).timeout
+		if dead:
 			return
 		_land_thud()
-		await get_tree().create_timer(0.75).timeout
-		if move_id != my or dead:
+		await get_tree().create_timer(0.65).timeout
+		if dead:
 			return
-		anim.get_animation(rise_clip).loop_mode = Animation.LOOP_NONE
+		anim.speed_scale = 1.0
+		ra.loop_mode = Animation.LOOP_NONE
 		current_anim = rise_clip
 		anim.stop()
 		anim.play(rise_clip, 0.0, 1.0)
-		await anim.animation_finished
-		if move_id != my or dead:
+		await get_tree().create_timer(clampf(ra.length, 0.35, 1.25)).timeout
+		if dead:
 			return
 		anim.stop()
 	else:

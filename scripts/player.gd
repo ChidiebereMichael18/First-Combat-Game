@@ -24,9 +24,9 @@ signal health_changed(value: float)
 
 # Element lift (third Space press; Earth cannot lift)
 @export var lift_height := 5.0
-@export var lift_hover_time := 4.0
-@export var lift_speed := 8.0
-@export var descend_speed := 6.0
+@export var lift_hover_time := 3.0
+@export var lift_speed := 8.5
+@export var descend_speed := 13.0
 @export var land_ledge_drop := 1.5       # kept for inspector compatibility
 
 # Camera: mouse controls yaw/pitch so you always see clearly
@@ -63,7 +63,6 @@ const AIR := 0
 const WATER := 1
 const EARTH := 2
 const FIRE := 3
-const METAL := 4
 
 const HEAVY_HIT := 18.0   # a single hit this strong (after blocking) knocks you down
 
@@ -91,6 +90,7 @@ var flip_busy := false           # fallback flip is playing
 var deflect_t := 0.0             # perfect-guard deflect window
 var flow := 0.0                  # 0..100 Avatar Flow / Chi meter (press E at 100%)
 var combo_buffered := false      # buffers next click during an attack for snappy combos
+var down_t := 0.0                # failsafe timer so player can never stay stuck knocked down
 var _surf_spike_t := 0.0
 var _hud_cd_slots: Array = []    # cooldown pills on HUD
 var _hud_el_badge: PanelContainer = null
@@ -112,7 +112,7 @@ var frozen := 0.0                # seconds left frozen in ice
 var hit_cd := 0.0
 var flinch := 0.0                # leans the body back when hit
 var element := 0
-var element_names := ["Air", "Water", "Earth", "Fire", "Metal"]
+var element_names := ["Air", "Water", "Earth", "Fire"]
 var element_label := Label.new()
 var move_id := 0                 # increases every time a new move starts (cancels the old one)
 var guarding := false
@@ -517,14 +517,12 @@ func _check_assets() -> void:
 		["res://scenes/water_orb.tscn", "res://scenes/water_orb1.tscn"],
 		["res://scenes/rock.tscn"],
 		["res://scenes/fireball.tscn"],
-		["res://scenes/rock.tscn"],   # Metalbending transforms into gleaming steel blades via Fx.to_metal
 	], "ELEMENT")
 	defense_scenes = _fill(defense_scenes, [
 		["res://scenes/air_shield.tscn"],
 		["res://scenes/ice_wall.tscn"],
 		["res://scenes/earth_wall.tscn"],
 		["res://scenes/firewall.tscn", "res://scenes/fire_wall.tscn"],
-		["res://scenes/earth_wall.tscn"],   # Metalbending transforms into a chrome steel wall
 	], "DEFENSE")
 
 
@@ -618,7 +616,6 @@ func _unhandled_input(event: InputEvent) -> void:
 				KEY_2: _set_element(WATER)
 				KEY_3: _set_element(EARTH)
 				KEY_4: _set_element(FIRE)
-				KEY_5: _set_element(METAL)
 				KEY_H: _heavy()
 				KEY_K: _special()
 				KEY_G: _fire_lightning_direct()
@@ -712,10 +709,24 @@ func _physics_process(delta: float) -> void:
 		if frozen <= 0.0:
 			frozen = 0.0
 			anim.speed_scale = 1.0
+			down = false
+			down_t = 0.0
 			busy = false
 			jumping = false
 			current_anim = ""
 		return
+
+	if down:
+		down_t += delta
+		if down_t >= 3.2:
+			down = false
+			down_t = 0.0
+			down_immune = 3.0
+			busy = false
+			anim.speed_scale = 1.0
+			current_anim = ""
+	else:
+		down_t = 0.0
 
 	_apply_gravity(delta)
 	_handle_jump()
@@ -791,6 +802,7 @@ func _handle_jump() -> void:
 	if _lifted():
 		lift_on = false
 		lift_down = true
+		_dissolve_lift_fx()
 		return
 	if is_on_floor() and not jumping:
 		_stop_glide()
@@ -816,7 +828,7 @@ func _handle_jump() -> void:
 		jumps = 2
 		Fx.jump_stunt(get_parent(), global_position, element)
 		_start_flip()
-	elif jumps >= 2 and not lift_used and element != EARTH and element != METAL:
+	elif jumps >= 2 and not lift_used and element != EARTH:
 		jumping = false
 		_start_lift()
 
@@ -886,7 +898,7 @@ func _handle_lift(delta: float) -> void:
 			_dissolve_lift_fx()
 	if lift_down:
 		velocity.y = -descend_speed
-		if is_on_floor():
+		if is_on_floor() or lift_t >= lift_hover_time + 2.5:
 			_end_lift()
 			return
 	_update_lift_fx()
@@ -950,9 +962,11 @@ func _dissolve_lift_fx() -> void:
 		return
 	var n := lift_fx
 	if n.get_parent() == model:
+		lift_fx = null
+		n.queue_free()
 		return
 	var tw := n.create_tween()
-	tw.tween_property(n, "scale", Vector3.ZERO, 0.35)
+	tw.tween_property(n, "scale", Vector3.ZERO, 0.30)
 	tw.tween_callback(func():
 		if is_instance_valid(n) and n != lift_fx:
 			n.queue_free()
@@ -1025,20 +1039,6 @@ func _start_glide() -> void:
 			jets.position = Vector3(0, 0.05, 0)
 			model.add_child(jets)
 			slide_fx = jets
-		METAL:
-			# Hovering chrome steel disc for Metal surfing
-			var disc := MeshInstance3D.new()
-			var cm := CylinderMesh.new()
-			cm.top_radius = 0.85
-			cm.bottom_radius = 0.78
-			cm.height = 0.12
-			cm.radial_segments = 16
-			disc.mesh = cm
-			disc.material_override = Fx._metal_mat()
-			disc.position = Vector3(0.0, 0.12, 0.0)
-			model.add_child(disc)
-			ride_lift = 0.22
-			slide_fx = disc
 
 
 func _stop_glide() -> void:
@@ -1132,7 +1132,7 @@ func _set_element(i: int) -> void:
 
 
 func _update_element_label() -> void:
-	element_label.text = "Element: %s   [1 Air | 2 Water | 3 Earth | 4 Fire | 5 Metal]   Shift: Surf   F: Deflect/Wall" % element_names[element]
+	element_label.text = "Element: %s   [1 Air | 2 Water | 3 Earth | 4 Fire]   Shift: Surf   F: Deflect/Wall" % element_names[element]
 	if element >= 0 and element < Fx.COLORS.size():
 		element_label.add_theme_color_override("font_color", Fx.COLORS[element].lightened(0.25))
 
@@ -1384,7 +1384,7 @@ func _guard_start() -> void:
 	deflect_t = 0.28   # brief perfect-guard window to deflect incoming projectiles back!
 	if has_node("/root/Audio"):
 		get_node("/root/Audio").call("shot", element, global_position)
-	if element == EARTH or element == METAL:
+	if element == EARTH:
 		if wall_cd > 0.0 or defense_scenes.size() <= element or defense_scenes[element] == null:
 			return
 		wall_cd = wall_cooldown
@@ -1468,8 +1468,6 @@ func _spawn_defense() -> void:
 		Fx.to_air_shield(w)
 	elif element == WATER:
 		Fx.to_water_shield(w)
-	elif element == METAL:
-		Fx.tint_metal(w)
 	var dist: float = w.get("spawn_distance") if "spawn_distance" in w else 2.5
 	w.global_position = global_position + aim * dist
 	w.look_at(w.global_position + aim, Vector3.UP)
@@ -1511,10 +1509,6 @@ func _special() -> void:
 				_run_move("cast2", cast_start, cast_end, events)
 			else:
 				_run_move("cast2", cast_start, cast_end, [[volley_time, _fire_rocket]])
-		METAL:
-			special_cd = 6.5
-			_show_toast("STEEL BARRAGE!", Color(0.82, 0.88, 0.96))
-			_run_move("cast2", cast_start, cast_end, [[volley_time, _metal_special]], 1.2)
 
 
 func _metal_special() -> void:
@@ -1585,11 +1579,11 @@ func _water_freeze() -> void:
 	pos.y = e.global_position.y if e != null else floor_y
 	if has_node("/root/Audio"):
 		get_node("/root/Audio").call("sfx", "water", pos, 0.0, 0.06, 1.4)
-	Fx.ring(get_parent(), pos + Vector3(0, 0.08, 0), Color(Fx.COLORS[WATER], 0.55), 2.4, 0.35)
+	Fx.ring(get_parent(), pos + Vector3(0, 0.08, 0), Color(0.14, 0.72, 0.98, 0.75), 2.8, 0.35)
 	Zone.create(get_parent(), pos, self, WATER, {
-		"delay": 0.4, "duration": 1.0, "radius": 2.4, "height": 4.5,
-		"start_damage": 10.0, "freeze_time": 3.0, "rise_visual": true}, Fx.ice_spikes())
-	add_shake(0.12)
+		"delay": 0.35, "duration": 1.4, "radius": 2.6, "height": 5.2,
+		"start_damage": 14.0, "freeze_time": 3.0, "rise_visual": true}, Fx.water_geyser_special())
+	add_shake(0.16)
 
 
 func _fire_rocket() -> void:
@@ -1810,31 +1804,37 @@ func knock_down(dir := Vector3.ZERO) -> void:
 
 	var fall_clip := _clip(["fall", "Fall"])
 	if fall_clip != "":
-		anim.get_animation(fall_clip).loop_mode = Animation.LOOP_NONE
+		var fa := anim.get_animation(fall_clip)
+		fa.loop_mode = Animation.LOOP_NONE
+		anim.speed_scale = 1.0
 		current_anim = fall_clip
 		anim.stop()
 		anim.play(fall_clip, 0.0, 1.0)
-		await anim.animation_finished
-		if move_id != my or dead:
+		await get_tree().create_timer(clampf(fa.length, 0.35, 1.25)).timeout
+		if dead:
 			return
 
 	_land_thud()
-	await get_tree().create_timer(0.8).timeout
-	if move_id != my or dead:
+	await get_tree().create_timer(0.65).timeout
+	if dead:
 		return
 
 	var rise_clip := _clip(["rise", "Rise"])
 	if rise_clip != "":
-		anim.get_animation(rise_clip).loop_mode = Animation.LOOP_NONE
+		var ra := anim.get_animation(rise_clip)
+		ra.loop_mode = Animation.LOOP_NONE
+		anim.speed_scale = 1.0
 		current_anim = rise_clip
 		anim.stop()
 		anim.play(rise_clip, 0.0, 1.0)
-		await anim.animation_finished
-		if move_id != my or dead:
+		await get_tree().create_timer(clampf(ra.length, 0.35, 1.25)).timeout
+		if dead:
 			return
 
 	anim.stop()
+	anim.speed_scale = 1.0
 	down = false
+	down_t = 0.0
 	down_immune = 4.0
 	busy = false
 	current_anim = ""

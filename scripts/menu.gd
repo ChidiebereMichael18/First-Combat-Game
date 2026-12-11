@@ -5,7 +5,6 @@ const ELEMENTS := [
 	{"name": "WATER", "desc": "Control & ice", "color": Color(0.2, 0.45, 0.85)},
 	{"name": "EARTH", "desc": "Heavy & tough", "color": Color(0.55, 0.42, 0.25)},
 	{"name": "FIRE", "desc": "Burst & lightning", "color": Color(0.85, 0.35, 0.12)},
-	{"name": "METAL", "desc": "Blades & steel", "color": Color(0.42, 0.48, 0.56)},
 ]
 const DIFFICULTIES := ["Easy", "Normal", "Hard"]
 

@@ -6,7 +6,6 @@ const AIR := 0
 const WATER := 1
 const EARTH := 2
 const FIRE := 3
-const METAL := 4
 const RANGE := 45.0   # every shot travels about this far, whatever the element
 
 # Timing of your extra clips (seconds). Tune with the clip lengths printed in the Output panel.
@@ -67,14 +66,6 @@ const ELEMENT_COMBOS := [
 			"fire": {"kind": "spin", "pat": "single", "scale": 1.7, "speed": 22.0, "damage": 10.0, "knockback": 3.5}},
 		{"clip": "uppercut", "start": 0.5,  "end": 1.0,  "releases": [0.80],       "from": "hand", "dmg": 1.25,"size": 1.1, "pat": "fan4",   "speed": 1.18},
 	],
-	# METAL (Kuvira / Lin Beifong): razor-fast steel strips, spinning saw-discs & whip slashes
-	[
-		{"clip": "attack",   "start": 0.60, "end": 1.38, "releases": [1.00],       "from": "hand", "dmg": 1.1, "size": 1.0, "pat": "single", "speed": 1.28},
-		{"clip": "kick",     "start": 0.40, "end": 1.18, "releases": [0.76],       "from": "foot", "dmg": 1.2, "size": 1.05,"pat": "double", "speed": 1.25},
-		{"clip": "attack",   "start": 0.60, "end": 2.15, "releases": [1.02, 1.75], "from": "hand", "dmg": 1.05,"size": 1.0, "pat": "fan3",   "speed": 1.30},
-		{"clip": "uppercut", "start": 0.0,  "end": 0.50, "releases": [0.28],       "from": "hand", "dmg": 1.25,"size": 1.1, "pat": "single", "speed": 1.22},
-		{"clip": "kick",     "start": 1.20, "end": 0.20, "releases": [0.78],       "from": "foot", "dmg": 1.35,"size": 1.15,"pat": "ring",   "speed": 1.25},
-	],
 ]
 
 
@@ -87,28 +78,26 @@ static func combo_for(element: int) -> Array:
 const HEAVY := {"clip": "attack", "start": 2.50, "end": 3.00, "release": 2.75, "dmg": 1.0, "size": 1.0}
 const HEAVY_STYLE := [
 	{"speed": 32.0, "damage": 12.0, "knockback": 9.0, "scale": 1.85, "knockdown": true},                         # air (heavy horizontal tornado)
-	{"kind": "blob", "speed": 18.0, "damage": 14.0, "knockback": 5.0, "scale": 2.2, "knockdown": true},          # water
+	{"kind": "wave", "speed": 20.0, "damage": 15.0, "knockback": 5.5, "scale": 1.8, "knockdown": true},          # water (Korra tidal crescent + ice spikes)
 	{"speed": 15.0, "damage": 16.0, "knockback": 5.0, "scale": 2.1, "knockdown": true},                          # earth
 	{"speed": 20.0, "damage": 14.0, "knockback": 5.0, "scale": 2.3, "knockdown": true, "explode": 3.5},          # fire
-	{"kind": "lance", "speed": 36.0, "damage": 17.0, "knockback": 5.5, "scale": 1.9, "knockdown": true},         # metal
 ]
 
-# Base stats per element: air, water, earth, fire, metal
+# Base stats per element: air, water, earth, fire
 const STATS := [
 	{"speed": 35.0, "damage": 5.0,  "knockback": 5.0, "arc": 0.0, "homing": 0.0, "pierce": true},
-	{"speed": 20.0, "damage": 6.0,  "knockback": 3.0, "arc": 0.0, "homing": 4.0, "pierce": false},
+	{"speed": 24.0, "damage": 6.5,  "knockback": 3.0, "arc": 0.0, "homing": 3.5, "pierce": false},
 	{"speed": 20.0, "damage": 8.0,  "knockback": 2.5, "arc": 0.5, "homing": 0.0, "pierce": false},
 	{"speed": 26.0, "damage": 8.0,  "knockback": 1.5, "arc": 0.0, "homing": 0.0, "pierce": false},
-	{"speed": 38.0, "damage": 9.0,  "knockback": 2.4, "arc": 0.0, "homing": 1.5, "pierce": false},
 ]
 
 # The styles of J for each element. They cycle on every step of the combo.
 const VARIANTS := [
 	[{}],   # air
-	[   # water: a thick ball, a long whip, an ice crystal
-		{"kind": "blob", "speed": 17.0, "damage": 9.0, "knockback": 3.0, "homing": 3.0},
-		{"kind": "whip", "speed": 34.0, "damage": 6.0, "knockback": 2.0, "homing": 0.0},
-		{"kind": "ice",  "speed": 30.0, "damage": 8.0, "knockback": 2.0, "homing": 0.0},
+	[   # water (Legend of Korra): slicing crescent water whip, rapid flash-frozen ice shards, octopus liquid lash
+		{"kind": "whip",  "speed": 34.0, "damage": 7.5, "knockback": 2.4, "homing": 2.0},
+		{"kind": "ice",   "speed": 38.0, "damage": 8.5, "knockback": 2.0, "homing": 0.0},
+		{"kind": "slash", "speed": 28.0, "damage": 9.0, "knockback": 3.4, "homing": 2.5},
 	],
 	[   # earth: clean Avatar-style boulders (fist-sized stone & heavy boulder)
 		{"scale": 0.85, "speed": 26.0, "damage": 7.0, "knockback": 1.8},
@@ -118,11 +107,6 @@ const VARIANTS := [
 		{},
 		{"kind": "blue", "speed": 34.0, "damage": 10.0, "knockback": 2.0},
 		{"scale": 1.6, "speed": 22.0, "damage": 10.0, "knockback": 2.5},
-	],
-	[   # metal: Kuvira steel strip, spinning steel disc, piercing steel lance
-		{"kind": "strip", "speed": 40.0, "damage": 8.5, "knockback": 2.0},
-		{"kind": "disc",  "speed": 34.0, "damage": 9.5, "knockback": 2.8, "pierce": true},
-		{"kind": "lance", "speed": 42.0, "damage": 10.0, "knockback": 2.4},
 	],
 ]
 
@@ -165,33 +149,22 @@ static func spawn(shooter: Node3D, scene: PackedScene, element: int, aim: Vector
 	p.target = target
 
 	match kind:
-		"ice":
-			Fx.to_ice(p)
 		"blue":
 			Fx.recolor_fire(p, Color(0.3, 0.55, 1.0), Color(0.75, 0.92, 1.0))
 		"spin":
 			Fx.fire_wheel(p)
-		"blob":
-			var main = p.get_node_or_null("StreamMain")
-			var thin = p.get_node_or_null("StreamThin")
-			if main != null:
-				main.set("length", 1.7)
-				main.set("radius", 0.6)
-			if thin != null:
-				thin.visible = false
 		"whip":
-			var main2 = p.get_node_or_null("StreamMain")
-			var thin2 = p.get_node_or_null("StreamThin")
-			if main2 != null:
-				main2.set("length", 6.5)
-				main2.set("radius", 0.13)
-			if thin2 != null:
-				thin2.set("length", 5.0)
-				thin2.set("radius", 0.07)
-		"strip", "disc", "lance":
-			Fx.to_metal(p, kind)
+			Fx.to_water_vfx(p, "whip")
+		"slash":
+			Fx.to_water_vfx(p, "slash")
+		"wave":
+			Fx.to_water_vfx(p, "wave")
+		"ice":
+			Fx.to_water_vfx(p, "ice")
 	if element == AIR:
 		Fx.to_air_vfx(p)
+	elif element == WATER and kind == "":
+		Fx.to_water_vfx(p, "whip")
 	elif element == EARTH:
 		# Always use the new Boulder for Light shots and Big Rock 1B for Heavy shots (no moon rock!)
 		var use_scene: PackedScene = Fx.big_rock_scene if (p.knockdown and Fx.big_rock_scene != null) else (Fx.rock_scenes[0] if Fx.rock_scenes.size() > 0 else null)
@@ -203,8 +176,6 @@ static func spawn(shooter: Node3D, scene: PackedScene, element: int, aim: Vector
 				var r := Fx.make_rock(use_scene, 1.25 if p.knockdown else 1.05, 1.0)
 				r.position.y = -0.5
 				spin.add_child(r)
-	elif element == METAL and kind == "":
-		Fx.to_metal(p, "strip")
 
 	# Earth and water come up out of the ground in front of you first
 	if (element == EARTH or element == WATER) and on_floor:
