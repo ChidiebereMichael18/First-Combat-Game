@@ -169,8 +169,8 @@ func _ready() -> void:
 	add_to_group("fighters")
 	set_meta("team", 0)
 	_check_assets()
-	_load_extra_anims()
 	_apply_selected_character()
+	_load_extra_anims()
 	_ensure_bone_markers()
 	Fx.setup(element_scenes, defense_scenes)
 	anim.animation_finished.connect(_on_anim_finished)
@@ -206,6 +206,31 @@ func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
+func _retarget_anim_tracks(a: Animation, lock_root_xz := false) -> void:
+	# Normalize Mixamo FBX track paths (e.g. "Armature/Skeleton3D:mixamorig_Hips" -> "Skeleton3D:mixamorig_Hips")
+	# so freshly dropped FBX clips ALWAYS animate the character's Skeleton3D cleanly!
+	var skel: Skeleton3D = model.find_child("Skeleton3D", true, false) as Skeleton3D
+	var skel_name := String(skel.name) if skel != null else "Skeleton3D"
+	for ti in a.get_track_count():
+		var np := a.track_get_path(ti)
+		var sub := String(np.get_concatenated_subnames())
+		if sub == "":
+			continue
+		if skel != null and skel.find_bone(sub) == -1:
+			var alt := ("mixamorig_" + sub) if not sub.begins_with("mixamorig_") else sub.trim_prefix("mixamorig_")
+			if skel.find_bone(alt) != -1:
+				sub = alt
+		a.track_set_path(ti, NodePath(skel_name + ":" + sub))
+		# Strip Mixamo XZ root-motion drift on Hips so animations never snap/teleport backwards on landing!
+		if lock_root_xz and a.track_get_type(ti) == Animation.TYPE_POSITION_3D and sub.to_lower().ends_with("hips"):
+			var kcount := a.track_get_key_count(ti)
+			if kcount > 0:
+				var first_v: Vector3 = a.track_get_key_value(ti, 0)
+				for ki in kcount:
+					var kv: Vector3 = a.track_get_key_value(ti, ki)
+					a.track_set_key_value(ti, ki, Vector3(first_v.x, kv.y, first_v.z))
+
+
 func _load_extra_anims() -> void:
 	# Auto-register newly dropped Mixamo FBX clips into Anim's AnimationLibrary (no manual .res extraction needed!)
 	var lib: AnimationLibrary = anim.get_animation_library("")
@@ -233,9 +258,11 @@ func _load_extra_anims() -> void:
 			if not ResourceLoader.exists(path_str):
 				continue
 			var res: Resource = load(path_str)
+			var lock_xz := (clip_name in ["flyingDodge", "flyingKick", "stomp", "punch2", "water1", "water2"])
 			if res is Animation:
 				var a := (res as Animation).duplicate() as Animation
 				a.loop_mode = loop_m
+				_retarget_anim_tracks(a, lock_xz)
 				lib.add_animation(clip_name, a)
 				break
 			elif res is PackedScene:
@@ -249,7 +276,9 @@ func _load_extra_anims() -> void:
 						if src_a != null:
 							var dup := src_a.duplicate() as Animation
 							dup.loop_mode = loop_m
+							_retarget_anim_tracks(dup, lock_xz)
 							lib.add_animation(clip_name, dup)
+							print("EXTRA ANIM: ", clip_name, " len=", snappedf(dup.length, 0.01), "s tracks=", dup.get_track_count())
 							break
 				inst.free()
 				if lib.has_animation(clip_name):
@@ -1191,18 +1220,21 @@ func _dodge() -> void:
 	dodge_chain += 1
 	last_dodge_ms = now_ms
 
-	var roll_clip := _clip(["flyingDodge", "flip"])
-	var use_twirl := (roll_clip == "flyingDodge")
-
 	_stop_glide()
 	_cancel_combo()
 	move_id += 1
-	dodge_vec = dir * (dodge_speed * (1.05 if use_twirl else 1.0))
-	dodge_t = 0.68 if use_twirl else dodge_duration
-	inv = dodge_t + 0.14
+	var roll_clip := _clip(["flyingDodge", "flip"])
+	var use_twirl := (roll_clip == "flyingDodge")
+	var ra: Animation = anim.get_animation(roll_clip) if roll_clip != "" else null
+	var clip_spd := 1.35 if use_twirl else 1.4
+	var skip_t := minf(0.24, ra.length * 0.18) if (use_twirl and ra != null) else 0.0
+	var dur := clampf(((ra.length if ra != null else 0.5) - skip_t) / clip_spd, 0.35, 1.25)
+
+	# Pure in-place butterfly twirl — zero forced sliding before or during the flip, and zero snap-back on landing!
+	dodge_vec = Vector3.ZERO if use_twirl else dir * dodge_speed
+	dodge_t = dur if use_twirl else dodge_duration
+	inv = dodge_t + 0.12
 	dodge_cd = dodge_cooldown
-	if is_on_floor():
-		velocity.y = maxf(velocity.y, 4.6 if use_twirl else 2.6)
 	if element == WATER:
 		Fx.water_dodge_burst(get_parent(), global_position)
 	if has_node("/root/Audio"):
@@ -1212,14 +1244,13 @@ func _dodge() -> void:
 	busy = true
 	model.rotation.y = atan2(dir.x, dir.z)
 
-	if roll_clip != "":
-		var ra := anim.get_animation(roll_clip)
+	if roll_clip != "" and ra != null:
 		ra.loop_mode = Animation.LOOP_NONE
 		anim.speed_scale = 1.0
 		current_anim = roll_clip
-		anim.play(roll_clip, 0.04, 1.55 if use_twirl else 1.45)
-		if use_twirl and ra.length > 0.5:
-			anim.seek(minf(0.26, ra.length * 0.22), true)
+		anim.play(roll_clip, 0.04, clip_spd)
+		if skip_t > 0.0:
+			anim.seek(skip_t, true)
 	else:
 		current_anim = ""
 		busy = false
@@ -1362,7 +1393,7 @@ func _attack() -> void:
 			combo_buffered = true
 		return
 	if Time.get_ticks_msec() - last_step_end_ms > combo_reset * 1000.0:
-		combo_index = 0
+		combo_index = randi() % maxi(_light_steps().size(), 1)
 	_combo_step()
 
 

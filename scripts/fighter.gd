@@ -130,6 +130,21 @@ func _ready() -> void:
 	print("FIGHTER ready | team=", team, " element=", element, " scenes=", element_scenes.size(), " hit clip=", _clip(["hit", "hit_reaction"]), " death clip=", _clip(["death", "die"]))
 
 
+func _retarget_anim_tracks(a: Animation) -> void:
+	var skel: Skeleton3D = model.find_child("Skeleton3D", true, false) as Skeleton3D
+	var skel_name := String(skel.name) if skel != null else "Skeleton3D"
+	for ti in a.get_track_count():
+		var np := a.track_get_path(ti)
+		var sub := String(np.get_concatenated_subnames())
+		if sub == "":
+			continue
+		if skel != null and skel.find_bone(sub) == -1:
+			var alt := ("mixamorig_" + sub) if not sub.begins_with("mixamorig_") else sub.trim_prefix("mixamorig_")
+			if skel.find_bone(alt) != -1:
+				sub = alt
+		a.track_set_path(ti, NodePath(skel_name + ":" + sub))
+
+
 func _load_extra_anims() -> void:
 	if anim == null:
 		return
@@ -158,6 +173,7 @@ func _load_extra_anims() -> void:
 			if res is Animation:
 				var a := (res as Animation).duplicate() as Animation
 				a.loop_mode = Animation.LOOP_NONE
+				_retarget_anim_tracks(a)
 				lib.add_animation(clip_name, a)
 				break
 			elif res is PackedScene:
@@ -171,6 +187,7 @@ func _load_extra_anims() -> void:
 						if src_a != null:
 							var dup := src_a.duplicate() as Animation
 							dup.loop_mode = Animation.LOOP_NONE
+							_retarget_anim_tracks(dup)
 							lib.add_animation(clip_name, dup)
 							break
 				inst.free()
