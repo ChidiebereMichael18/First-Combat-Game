@@ -1495,11 +1495,9 @@ func _heavy_hit() -> void:
 
 # ---------- Earth clips ----------
 func _earth_cast_clip() -> Array:
-	var has_eb := anim.has_animation("earthBlock")
-	var has_up := anim.has_animation("uppercut")
-	if has_eb and (not has_up or randf() < 0.5):
+	if anim.has_animation("earthBlock"):
 		return ["earthBlock", Bend.EARTHBLOCK["start"], Bend.EARTHBLOCK["peak"], Bend.EARTHBLOCK["end"]]
-	if has_up:
+	if anim.has_animation("uppercut"):
 		return ["uppercut", uppercut_start, uppercut_peak, uppercut_end]
 	return ["", 0.0, 0.0, 0.0]
 
@@ -1755,17 +1753,17 @@ func _fire_rocket() -> void:
 	add_shake(0.18)
 
 
-# Earth Special (K): Seismic Stomp -> rolling floor trail of jagged rocks that pushes & knocks down enemies!
+# Earth Special (K): Full Seismic Stomp -> rolling floor trail of jagged rocks that pushes & knocks down enemies!
 func _earth_stone_crush() -> void:
 	var aim := _aim_direction()
 	model.rotation.y = atan2(aim.x, aim.z)
 	if anim.has_animation("stomp"):
 		var s_len := anim.get_animation("stomp").length
-		var impact_t := clampf(s_len * 0.42, 0.22, 0.55)
-		await _run_move("stomp", 0.0, minf(s_len, 1.15), [[impact_t, func():
+		var impact_t := s_len * 0.50
+		await _run_move("stomp", 0.0, s_len, [[impact_t, func():
 			Fx.earth_stomp_trail(get_parent(), Vector3(global_position.x, floor_y, global_position.z), aim, self, 1.0)
 			add_shake(0.24)
-		]], 1.2)
+		]], 1.35)
 	else:
 		var c := _earth_cast_clip()
 		if c[0] != "":
