@@ -219,6 +219,8 @@ func _load_extra_anims() -> void:
 		["punch2", ["res://assets/models/anims/punch2.res", "res://assets/models/punch2.fbx"], Animation.LOOP_NONE],
 		["stomp", ["res://assets/models/anims/stomp.res", "res://assets/models/Stomp.fbx"], Animation.LOOP_NONE],
 		["flyingKick", ["res://assets/models/anims/flyingKick.res", "res://assets/models/FlyingKick.fbx", "res://assets/models/flyingKick.fbx", "res://assets/models/SpinningKick.fbx"], Animation.LOOP_NONE],
+		["water1", ["res://assets/models/anims/water1.res", "res://assets/models/water1.fbx"], Animation.LOOP_NONE],
+		["water2", ["res://assets/models/anims/water2.res", "res://assets/models/water2.fbx"], Animation.LOOP_NONE],
 	]
 	for item in extras:
 		var clip_name: String = str(item[0])
@@ -1433,9 +1435,15 @@ func _heavy() -> void:
 	light_cd = maxf(light_cd, 0.8)
 	var aim := _aim_direction()
 	model.rotation.y = atan2(aim.x, aim.z)
-	if element == WATER and anim.has_animation("waterBend"):
-		_water_move(_heavy_hit, 1.85, false)
-		return
+	if element == WATER:
+		var wc := _clip(["water2", "water1", "waterBend"])
+		if wc == "water2" or wc == "water1":
+			var w_len := anim.get_animation(wc).length
+			_run_move(wc, 0.0, w_len, [[w_len * 0.52, _heavy_hit]], 1.25)
+			return
+		elif wc == "waterBend":
+			_water_move(_heavy_hit, 1.85, false)
+			return
 	var h: Dictionary = Bend.HEAVY
 	_run_move(h["clip"], h["start"], h["end"], [[h["release"], _heavy_hit]])
 

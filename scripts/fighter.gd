@@ -142,6 +142,8 @@ func _load_extra_anims() -> void:
 		["punch2", ["res://assets/models/anims/punch2.res", "res://assets/models/punch2.fbx"]],
 		["stomp", ["res://assets/models/anims/stomp.res", "res://assets/models/Stomp.fbx"]],
 		["flyingKick", ["res://assets/models/anims/flyingKick.res", "res://assets/models/FlyingKick.fbx", "res://assets/models/flyingKick.fbx", "res://assets/models/SpinningKick.fbx"]],
+		["water1", ["res://assets/models/anims/water1.res", "res://assets/models/water1.fbx"]],
+		["water2", ["res://assets/models/anims/water2.res", "res://assets/models/water2.fbx"]],
 	]
 	for item in extras:
 		var clip_name: String = str(item[0])
