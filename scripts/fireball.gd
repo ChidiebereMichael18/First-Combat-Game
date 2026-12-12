@@ -127,7 +127,10 @@ func _apply_hit_to(hit_node: Node) -> bool:
 		Fx.hit_stop(get_tree(), 0.05)
 	_spawn_hit()
 	if has_node("/root/Audio"):
-		get_node("/root/Audio").call("hit", element, global_position, knockdown)
+		if get_meta("is_ice", false):
+			get_node("/root/Audio").call("sfx", "iceCrack", global_position, 0.5, 0.08, 1.0)
+		else:
+			get_node("/root/Audio").call("hit", element, global_position, knockdown)
 	if is_instance_valid(shooter) and shooter.has_method("on_hit_landed"):
 		shooter.on_hit_landed(damage)
 	if not pierce:

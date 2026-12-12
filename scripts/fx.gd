@@ -604,7 +604,7 @@ static func earth_stomp_trail(parent: Node, origin: Vector3, aim: Vector3, shoot
 	var hit_set := {}
 	var steps := 10
 	for i in steps:
-		var idx := i
+		var idx: int = i
 		tree.create_timer(float(idx) * 0.065).timeout.connect(func():
 			if not is_instance_valid(parent) or not parent.is_inside_tree():
 				return
@@ -1022,104 +1022,54 @@ static func _water_tube_blast_mesh(length := 3.4, head_r := 0.34, tail_r := 0.08
 	return st.commit()
 
 
+static func _ice_knife_mesh(length := 1.85, width := 0.14, thick := 0.05) -> ArrayMesh:
+	# Sleek, razor-sharp crystal ice knife / dagger (Katara / Korra style — NO wings or bulky tube!)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var tip := Vector3(0.0, 0.0, -length * 0.68)
+	var tail := Vector3(0.0, 0.0, length * 0.32)
+	var l := Vector3(-width, 0.0, 0.0)
+	var r := Vector3(width, 0.0, 0.0)
+	var u := Vector3(0.0, thick, 0.0)
+	var d := Vector3(0.0, -thick, 0.0)
+	for tri in [
+		[tip, u, r], [tip, r, d], [tip, d, l], [tip, l, u],
+		[tail, r, u], [tail, d, r], [tail, l, d], [tail, u, l],
+	]:
+		st.add_vertex(tri[0])
+		st.add_vertex(tri[1])
+		st.add_vertex(tri[2])
+	st.generate_normals()
+	return st.commit()
+
+
 static func to_water_vfx(root: Node3D, kind := "whip") -> void:
-	# Rich glossy Legend of Korra waterbending projectiles matching the waterspout's deep blue + white foam look!
+	# Clean, sleek Waterbending projectiles: normal-sized glossy water stream OR razor-sharp ice knife (NO airplane wings!)
 	for n in root.get_children():
 		if n is CollisionShape3D:
 			continue
 		if n is Node3D:
 			n.visible = false
 
-	var cmat := _water_ribbon_mat(4.2, true)
-	var rmat := _water_ribbon_mat(4.8, false)
+	var cmat := _water_ribbon_mat(4.4, true)
 
 	match kind:
-		"whip":
-			# Glossy volumetric S-curved water whip tube + swirling crescent collar at the head
+		"ice":
+			# Razor-sharp sculpted crystal ice knife pointing straight forward!
+			var knife := MeshInstance3D.new()
+			knife.mesh = _ice_knife_mesh(1.85, 0.14, 0.055)
+			knife.material_override = _ice_crystal_mat()
+			knife.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			root.add_child(knife)
+		_:
+			# Clean, normal-sized sleek glossy water stream (NO wide wings or bulky collar!)
 			var tube := MeshInstance3D.new()
-			tube.mesh = _water_tube_blast_mesh(3.6, 0.34, 0.07, 18, 12)
+			tube.mesh = _water_tube_blast_mesh(2.4, 0.20, 0.05, 16, 12)
 			tube.material_override = cmat
 			tube.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			root.add_child(tube)
 			var tw := tube.create_tween().set_loops()
 			tw.tween_property(tube, "rotation:z", TAU, 0.55).as_relative()
-
-			var collar := MeshInstance3D.new()
-			collar.mesh = _water_crescent_mesh(0.55, 0.24, 290.0, 18)
-			collar.material_override = rmat
-			collar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			collar.position.z = -1.1
-			collar.rotation_degrees.x = 90.0
-			root.add_child(collar)
-			var ctw := collar.create_tween().set_loops()
-			ctw.tween_property(collar, "rotation:y", TAU, 0.42).as_relative()
-		"slash":
-			# Volumetric glossy water crescent blade + trailing liquid stream
-			var tube := MeshInstance3D.new()
-			tube.mesh = _water_tube_blast_mesh(2.4, 0.28, 0.06, 14, 10)
-			tube.material_override = cmat
-			tube.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			root.add_child(tube)
-
-			for k in 2:
-				var arc := MeshInstance3D.new()
-				arc.mesh = _water_crescent_mesh(1.25 - float(k) * 0.2, 0.38, 165.0, 20)
-				arc.material_override = cmat if k == 0 else rmat
-				arc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				arc.rotation_degrees.z = (-22.0 if k == 0 else 18.0)
-				root.add_child(arc)
-		"ice":
-			# Phase-shift: 3 gleaming crystal ice daggers surging out of a glossy ocean-blue water jet tail!
-			var imat := _ice_crystal_mat()
-			for i in 3:
-				var shard := MeshInstance3D.new()
-				var cm := CylinderMesh.new()
-				cm.top_radius = 0.0
-				cm.bottom_radius = 0.16 if i == 0 else 0.10
-				cm.height = 1.75 if i == 0 else 1.25
-				cm.radial_segments = 6
-				shard.mesh = cm
-				shard.material_override = imat
-				shard.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				shard.rotation_degrees.x = -90.0
-				var side := 0.0 if i == 0 else (-0.36 if i == 1 else 0.36)
-				shard.position = Vector3(side, 0.06 if i == 0 else -0.05, -0.35 if i == 0 else -0.05)
-				root.add_child(shard)
-			var tail := MeshInstance3D.new()
-			tail.mesh = _water_tube_blast_mesh(2.5, 0.26, 0.06, 14, 10)
-			tail.material_override = cmat
-			tail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			tail.position.z = 0.85
-			root.add_child(tail)
-		"wave":
-			# Heavy Korra Tidal Wave Crest: thick volumetric water core + 3 curling ocean arcs + 3 ice spikes!
-			var core := MeshInstance3D.new()
-			core.mesh = _water_tube_blast_mesh(3.0, 0.55, 0.16, 16, 12)
-			core.material_override = cmat
-			core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			root.add_child(core)
-			for i in 3:
-				var arc := MeshInstance3D.new()
-				arc.mesh = _water_crescent_mesh(1.55 + float(i) * 0.22, 0.48, 170.0, 22)
-				arc.material_override = cmat if i != 1 else rmat
-				arc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				arc.position = Vector3(0.0, float(i) * 0.22 - 0.15, float(i) * 0.18)
-				arc.rotation_degrees.x = -18.0 + float(i) * 9.0
-				root.add_child(arc)
-			var imat := _ice_crystal_mat()
-			for j in 3:
-				var sp := MeshInstance3D.new()
-				var cm := CylinderMesh.new()
-				cm.top_radius = 0.0
-				cm.bottom_radius = 0.16
-				cm.height = 1.35
-				cm.radial_segments = 6
-				sp.mesh = cm
-				sp.material_override = imat
-				sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				sp.position = Vector3(lerpf(-0.7, 0.7, float(j) / 2.0), 0.35, -0.35)
-				sp.rotation_degrees = Vector3(-55.0, lerpf(18.0, -18.0, float(j) / 2.0), 0.0)
-				root.add_child(sp)
 
 
 static func water_geyser_special() -> Node3D:
@@ -1629,44 +1579,97 @@ static func fire_nova_ring(parent: Node, center: Vector3, radius := 4.4) -> void
 
 
 # ---------- Water Ice-Spike Wave (racing crystalline spikes that chill & freeze) ----------
-static func ice_wave_line(parent: Node, start: Vector3, dir: Vector3, shooter: Node, steps := 6, spacing := 2.4) -> void:
+static func ice_wave_line(parent: Node, start: Vector3, dir: Vector3, shooter: Node, steps := 9, spacing := 2.45) -> void:
+	# Water Heavy (H): Katara/Korra Ice-Spike Floor Trail — frozen ground path + 3-spike jagged glacier clusters
+	# erupting sequentially along the floor with iceFreeze & iceCrack SFX, pushing & knocking down enemies!
 	if parent == null or not parent.is_inside_tree():
 		return
 	var flat := Vector3(dir.x, 0.0, dir.z)
 	flat = flat.normalized() if flat.length() > 0.01 else Vector3.FORWARD
+	var side := flat.cross(Vector3.UP).normalized()
 	var mat := _ice_crystal_mat()
+	var patch_mat := StandardMaterial3D.new()
+	patch_mat.albedo_color = Color(0.52, 0.86, 1.0, 0.72)
+	patch_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	patch_mat.roughness = 0.08
+	patch_mat.emission_enabled = true
+	patch_mat.emission = Color(0.24, 0.68, 0.96)
+	patch_mat.emission_energy_multiplier = 0.45
+
+	if shooter != null and is_instance_valid(shooter) and shooter.has_node("/root/Audio"):
+		shooter.get_node("/root/Audio").call("sfx", "iceFreeze", start, 1.0, 0.05, 1.6)
+
 	var tree := parent.get_tree()
+	var hit_set := {}
 	for i in steps:
-		var delay := float(i) * 0.06
-		var p := start + flat * (2.0 + float(i) * spacing)
+		var idx: int = i
+		var delay := float(idx) * 0.055
+		var p := start + flat * (2.2 + float(idx) * spacing)
 		tree.create_timer(delay).timeout.connect(func():
 			if not is_instance_valid(parent) or not parent.is_inside_tree():
 				return
-			var h := lerpf(1.7, 3.3, float(i) / maxf(float(steps - 1), 1.0))
-			var col := MeshInstance3D.new()
-			var cyl := CylinderMesh.new()
-			cyl.top_radius = 0.0
-			cyl.bottom_radius = randf_range(0.32, 0.54)
-			cyl.height = h
-			cyl.radial_segments = 6
-			col.mesh = cyl
-			col.material_override = mat
-			col.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			parent.add_child(col)
-			col.global_position = Vector3(p.x, start.y - h * 0.5, p.z)
-			col.rotation = Vector3(randf_range(-0.22, 0.22), randf() * TAU, randf_range(-0.22, 0.22))
-			var tw := col.create_tween()
-			tw.tween_property(col, "global_position:y", start.y + h * 0.44, 0.11).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-			tw.tween_interval(0.65)
-			tw.tween_property(col, "global_position:y", start.y - h * 0.65, 0.26)
-			tw.tween_callback(col.queue_free)
-			ring(parent, Vector3(p.x, start.y + 0.06, p.z), Color(0.60, 0.90, 1.0, 0.65), 1.8, 0.25)
-			explode(parent, Vector3(p.x, start.y + 0.8, p.z), 2.3, 12.0, 1, shooter, false)
-			if i == steps - 1:
-				for t in tree.get_nodes_in_group("fighters"):
-					if t != shooter and Teams.is_enemy(shooter, t) and not t.get("dead") and t is Node3D:
-						if (t as Node3D).global_position.distance_to(p) <= 2.8 and t.has_method("freeze"):
-							t.freeze(1.8)
+			var frac := float(idx) / maxf(float(steps - 1), 1.0)
+			var h := lerpf(1.9, 4.1, frac)
+
+			# Frozen ice floor trail patch
+			var patch := MeshInstance3D.new()
+			var pc := CylinderMesh.new()
+			pc.top_radius = lerpf(0.95, 1.55, frac)
+			pc.bottom_radius = pc.top_radius * 1.1
+			pc.height = 0.08
+			pc.radial_segments = 10
+			patch.mesh = pc
+			patch.material_override = patch_mat
+			patch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			parent.add_child(patch)
+			patch.global_position = Vector3(p.x, start.y + 0.04, p.z)
+			var ptw := patch.create_tween()
+			ptw.tween_interval(1.1)
+			ptw.tween_property(patch, "scale", Vector3(0.05, 1.0, 0.05), 0.35)
+			ptw.tween_callback(patch.queue_free)
+
+			# 3-spike jagged ice cluster erupting angled forward along the trail
+			for k in 3:
+				var col := MeshInstance3D.new()
+				var cyl := CylinderMesh.new()
+				cyl.top_radius = 0.0
+				cyl.bottom_radius = randf_range(0.30, 0.52) if k == 0 else randf_range(0.20, 0.34)
+				var kh := h if k == 0 else h * randf_range(0.55, 0.78)
+				cyl.height = kh
+				cyl.radial_segments = 6
+				col.mesh = cyl
+				col.material_override = mat
+				col.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				parent.add_child(col)
+				var off_s: Vector3 = Vector3.ZERO if k == 0 else (side * (-0.65 if k == 1 else 0.65))
+				var sp_pos: Vector3 = p + off_s
+				col.global_position = Vector3(sp_pos.x, start.y - kh * 0.5, sp_pos.z)
+				col.rotation = Vector3(flat.z * 0.28 + randf_range(-0.15, 0.15), randf() * TAU, -flat.x * 0.28 + randf_range(-0.15, 0.15))
+				var tw := col.create_tween()
+				tw.tween_property(col, "global_position:y", start.y + kh * 0.44, 0.09).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+				tw.tween_interval(0.75)
+				tw.tween_property(col, "global_position:y", start.y - kh * 0.65, 0.26)
+				tw.tween_callback(col.queue_free)
+
+			ring(parent, Vector3(p.x, start.y + 0.08, p.z), Color(0.55, 0.90, 1.0, 0.78), 2.2, 0.28)
+			if idx % 3 == 2 and is_instance_valid(shooter) and shooter.has_node("/root/Audio"):
+				shooter.get_node("/root/Audio").call("sfx", "iceCrack", p, 0.0, 0.08, 1.0)
+
+			# Push, knock down & frost-chill enemies caught in the ice trail
+			for t in tree.get_nodes_in_group("fighters"):
+				if t == shooter or not is_instance_valid(t) or t.get("dead") or hit_set.has(t):
+					continue
+				if not Teams.is_enemy(shooter, t):
+					continue
+				var off: Vector3 = (t as Node3D).global_position - p
+				off.y = 0.0
+				if off.length() <= 2.6:
+					hit_set[t] = true
+					t.set_meta("hit_element", 1)
+					t.set_meta("hit_light", false)
+					t.take_damage(16.0, flat * 5.0)
+					if t.has_method("knock_down"):
+						t.knock_down(flat)
 		)
 
 

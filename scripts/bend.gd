@@ -30,39 +30,37 @@ const COMBO := [
 
 # Element-specific light combos so each bending style feels distinct
 const ELEMENT_COMBOS := [
-	# AIR: fast, agile, full-extension straight punches & full spinning/flying kicks
+	# AIR: fast, agile, full-extension straight punches & snappy spinning/flying kicks
 	[
 		{"clip": "punch2",     "start": 0.0,  "end": 99.0, "releases": [0.50], "release_frac": true, "from": "hand", "dmg": 1.0, "size": 1.0, "pat": "single", "speed": 1.18},
-		{"clip": "flyingKick", "start": 0.0,  "end": 99.0, "releases": [0.56], "release_frac": true, "from": "foot", "dmg": 1.2, "size": 1.15,"pat": "double", "speed": 1.12},
+		{"clip": "flyingKick", "start": 0.85, "end": 99.0, "releases": [0.64], "release_frac": true, "from": "foot", "dmg": 1.2, "size": 1.15,"pat": "double", "speed": 1.45},
 		{"clip": "uppercut",   "start": 0.0,  "end": 0.52, "releases": [0.30],                       "from": "hand", "dmg": 1.1, "size": 1.05,"pat": "fan3",   "speed": 1.20},
 		{"clip": "attack",     "start": 0.60, "end": 2.20, "releases": [1.05, 1.80],                 "from": "hand", "dmg": 1.0, "size": 1.0, "pat": "single", "speed": 1.28},
-		{"clip": "flyingKick", "start": 0.0,  "end": 99.0, "releases": [0.56], "release_frac": true, "from": "foot", "dmg": 1.35,"size": 1.2, "pat": "ring",   "speed": 1.10},
+		{"clip": "flyingKick", "start": 0.85, "end": 99.0, "releases": [0.64], "release_frac": true, "from": "foot", "dmg": 1.35,"size": 1.2, "pat": "ring",   "speed": 1.42},
 	],
-	# WATER: fluid Tai-Chi circular arcs, full straight push, flowing water whips & ice fans
+	# WATER: crisp, deliberate Water Whip -> Flash-Frozen Ice Knife -> Crescent Water Slash (NOT spammy!)
 	[
-		{"clip": "waterBend", "start": 0.45, "end": 1.35, "releases": [1.05],                       "from": "hand", "dmg": 1.0,  "size": 1.0, "pat": "single", "speed": 1.45},
-		{"clip": "punch2",    "start": 0.0,  "end": 99.0, "releases": [0.50], "release_frac": true, "from": "hand", "dmg": 1.1,  "size": 1.05,"pat": "double", "speed": 1.15},
-		{"clip": "waterBend", "start": 1.85, "end": 0.90, "releases": [1.30],                       "from": "hand", "dmg": 1.15, "size": 1.1, "pat": "fan3",   "speed": 1.40},
-		{"clip": "cast2",     "start": 0.55, "end": 1.50, "releases": [1.00, 1.32],                 "from": "hand", "dmg": 1.0,  "size": 1.05,"pat": "single", "speed": 1.35},
-		{"clip": "uppercut",  "start": 0.0,  "end": 0.58, "releases": [0.32],                       "from": "hand", "dmg": 1.25, "size": 1.12,"pat": "ring",   "speed": 1.10},
+		{"clip": "waterBend", "start": 0.45, "end": 1.32, "releases": [1.02],                       "from": "hand", "dmg": 1.05, "size": 1.05,"pat": "single", "speed": 1.45},
+		{"clip": "punch2",    "start": 0.0,  "end": 99.0, "releases": [0.50], "release_frac": true, "from": "hand", "dmg": 1.15, "size": 1.10,"pat": "single", "speed": 1.22},
+		{"clip": "uppercut",  "start": 0.0,  "end": 0.56, "releases": [0.30],                       "from": "hand", "dmg": 1.25, "size": 1.15,"pat": "double", "speed": 1.15},
 	],
-	# EARTH: full straight punches (punch2), kicks, full flyingKick & uppercuts on Light (stomp reserved for Special!)
+	# EARTH: full straight punches (punch2), kicks, snappy flyingKick & uppercuts on Light (stomp reserved for Special!)
 	[
 		{"clip": "punch2",     "start": 0.0,  "end": 99.0, "releases": [0.50], "release_frac": true, "from": "hand", "dmg": 1.15,"size": 1.05,"pat": "single", "speed": 1.10},
 		{"clip": "kick",       "start": 0.40, "end": 1.25, "releases": [0.80],                       "from": "foot", "dmg": 1.2, "size": 1.1, "pat": "double", "speed": 1.05},
 		{"clip": "uppercut",   "start": 0.0,  "end": 0.55, "releases": [0.32],                       "from": "hand", "dmg": 1.2, "size": 1.1, "pat": "single", "speed": 1.05},
 		{"clip": "attack",     "start": 0.60, "end": 2.25, "releases": [1.05, 1.80],                 "from": "hand", "dmg": 1.1, "size": 1.05,"pat": "single", "speed": 1.08},
-		{"clip": "flyingKick", "start": 0.0,  "end": 99.0, "releases": [0.56], "release_frac": true, "from": "foot", "dmg": 1.35,"size": 1.18,"pat": "ring",   "speed": 1.08},
+		{"clip": "flyingKick", "start": 0.85, "end": 99.0, "releases": [0.64], "release_frac": true, "from": "foot", "dmg": 1.35,"size": 1.18,"pat": "ring",   "speed": 1.42},
 		{"clip": "uppercut",   "start": 0.5,  "end": 1.0,  "releases": [0.80],                       "from": "hand", "dmg": 1.25,"size": 1.1, "pat": "fan3",   "speed": 1.05},
 	],
-	# FIRE: martial arts combinations — full straight punch (punch2), combo punch, full flying flame kick, uppercut
+	# FIRE: martial arts combinations — full straight punch (punch2), combo punch, snappy flying flame kick, uppercut
 	[
 		{"clip": "punch2",     "start": 0.0,  "end": 99.0, "releases": [0.50], "release_frac": true, "from": "hand", "dmg": 1.05,"size": 1.0, "pat": "single", "speed": 1.18},
 		{"clip": "attack",     "start": 0.60, "end": 2.20, "releases": [1.02, 1.78],                 "from": "hand", "dmg": 1.0, "size": 1.0, "pat": "single", "speed": 1.22},
-		{"clip": "flyingKick", "start": 0.0,  "end": 99.0, "releases": [0.56], "release_frac": true, "from": "foot", "dmg": 1.25,"size": 1.1, "pat": "double", "speed": 1.12,
+		{"clip": "flyingKick", "start": 0.85, "end": 99.0, "releases": [0.64], "release_frac": true, "from": "foot", "dmg": 1.25,"size": 1.1, "pat": "double", "speed": 1.45,
 			"fire": {"kind": "spin", "pat": "single", "scale": 1.5, "speed": 24.0, "damage": 9.5, "knockback": 3.2}},
 		{"clip": "uppercut",   "start": 0.0,  "end": 0.54, "releases": [0.30],                       "from": "hand", "dmg": 1.15,"size": 1.05,"pat": "fan3",   "speed": 1.16},
-		{"clip": "flyingKick", "start": 0.0,  "end": 99.0, "releases": [0.56], "release_frac": true, "from": "foot", "dmg": 1.35,"size": 1.15,"pat": "ring",   "speed": 1.10,
+		{"clip": "flyingKick", "start": 0.85, "end": 99.0, "releases": [0.64], "release_frac": true, "from": "foot", "dmg": 1.35,"size": 1.15,"pat": "ring",   "speed": 1.42,
 			"fire": {"kind": "spin", "pat": "single", "scale": 1.8, "speed": 22.0, "damage": 10.5, "knockback": 3.6}},
 		{"clip": "uppercut",   "start": 0.5,  "end": 1.0,  "releases": [0.80],                       "from": "hand", "dmg": 1.25,"size": 1.1, "pat": "fan4",   "speed": 1.18},
 	],
@@ -78,7 +76,7 @@ static func combo_for(element: int) -> Array:
 const HEAVY := {"clip": "attack", "start": 2.50, "end": 3.00, "release": 2.75, "dmg": 1.0, "size": 1.0}
 const HEAVY_STYLE := [
 	{"speed": 32.0, "damage": 12.0, "knockback": 9.0, "scale": 1.85, "knockdown": true},                         # air (heavy horizontal tornado)
-	{"kind": "wave", "speed": 20.0, "damage": 15.0, "knockback": 5.5, "scale": 1.8, "knockdown": true},          # water (Korra tidal crescent + ice spikes)
+	{"kind": "wave", "speed": 22.0, "damage": 18.0, "knockback": 8.5, "scale": 2.25, "knockdown": true},         # water (massive heavy tidal push + ice floor trail)
 	{"speed": 15.0, "damage": 16.0, "knockback": 5.0, "scale": 2.1, "knockdown": true},                          # earth
 	{"speed": 20.0, "damage": 14.0, "knockback": 5.0, "scale": 2.3, "knockdown": true, "explode": 3.5},          # fire
 ]
@@ -94,10 +92,9 @@ const STATS := [
 # The styles of J for each element. They cycle on every step of the combo.
 const VARIANTS := [
 	[{}],   # air
-	[   # water (Legend of Korra): slicing crescent water whip, rapid flash-frozen ice shards, octopus liquid lash
-		{"kind": "whip",  "speed": 34.0, "damage": 7.5, "knockback": 2.4, "homing": 2.0},
-		{"kind": "ice",   "speed": 38.0, "damage": 8.5, "knockback": 2.0, "homing": 0.0},
-		{"kind": "slash", "speed": 28.0, "damage": 9.0, "knockback": 3.4, "homing": 2.5},
+	[   # water: sleek normal-sized water stream -> razor-sharp ice knife!
+		{"kind": "whip", "speed": 30.0, "damage": 7.5, "knockback": 2.4, "homing": 2.0},
+		{"kind": "ice",  "speed": 40.0, "damage": 8.5, "knockback": 2.0, "homing": 0.0},
 	],
 	[   # earth: clean Avatar-style boulders (fist-sized stone & heavy boulder)
 		{"scale": 0.85, "speed": 26.0, "damage": 7.0, "knockback": 1.8},
@@ -160,6 +157,7 @@ static func spawn(shooter: Node3D, scene: PackedScene, element: int, aim: Vector
 		"wave":
 			Fx.to_water_vfx(p, "wave")
 		"ice":
+			p.set_meta("is_ice", true)
 			Fx.to_water_vfx(p, "ice")
 	if element == AIR:
 		Fx.to_air_vfx(p)
@@ -194,7 +192,10 @@ static func spawn(shooter: Node3D, scene: PackedScene, element: int, aim: Vector
 	else:
 		p.scale = Vector3.ONE * mult
 	if shooter.has_node("/root/Audio"):
-		shooter.get_node("/root/Audio").call("shot", element, start)
+		if kind == "ice":
+			shooter.get_node("/root/Audio").call("sfx", "iceFreeze", start, -1.0, 0.08, 1.0)
+		else:
+			shooter.get_node("/root/Audio").call("shot", element, start)
 	return p
 
 

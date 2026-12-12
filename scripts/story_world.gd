@@ -166,7 +166,7 @@ func _process(delta: float) -> void:
 		return
 	if player != null and is_instance_valid(player) and player.get("dead"):
 		phase = 3
-		_show_end_card("DEFEATED", "Your journey in %s was cut short. Rise again!" % str(CHAPTERS[chapter_idx]["subtitle"]), false)
+		_show_end_delayed("DEFEATED", "Your journey in %s was cut short. Rise again!" % str(CHAPTERS[chapter_idx]["subtitle"]), false, 1.8)
 		return
 
 	if boss_node != null and is_instance_valid(boss_node) and boss_bar_box.visible:
@@ -199,7 +199,14 @@ func _process(delta: float) -> void:
 			boss_bar_box.visible = false
 			if has_node("/root/Audio"):
 				get_node("/root/Audio").call("sfx", "round_gong", Vector3.INF, -1.0, 0.02)
-			_show_end_card("CHAPTER COMPLETE!", str(ch["victory"]), true)
+			_show_end_delayed("CHAPTER COMPLETE!", str(ch["victory"]), true, 1.8)
+
+
+func _show_end_delayed(title: String, body: String, won: bool, delay: float) -> void:
+	await get_tree().create_timer(delay).timeout
+	if not is_inside_tree():
+		return
+	_show_end_card(title, body, won)
 
 
 # ---------- Wave Spawning ----------

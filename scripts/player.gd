@@ -1195,12 +1195,12 @@ func _dodge() -> void:
 	_stop_glide()
 	_cancel_combo()
 	move_id += 1
-	dodge_vec = dir * (dodge_speed * (1.18 if use_twirl else 1.05))
-	dodge_t = 0.42 if use_twirl else dodge_duration
-	inv = dodge_t + 0.16
+	dodge_vec = dir * (dodge_speed * (1.05 if use_twirl else 1.0))
+	dodge_t = 0.68 if use_twirl else dodge_duration
+	inv = dodge_t + 0.14
 	dodge_cd = dodge_cooldown
 	if is_on_floor():
-		velocity.y = maxf(velocity.y, 3.6 if use_twirl else 2.4)
+		velocity.y = maxf(velocity.y, 4.6 if use_twirl else 2.6)
 	if element == WATER:
 		Fx.water_dodge_burst(get_parent(), global_position)
 	if has_node("/root/Audio"):
@@ -1211,10 +1211,13 @@ func _dodge() -> void:
 	model.rotation.y = atan2(dir.x, dir.z)
 
 	if roll_clip != "":
-		anim.get_animation(roll_clip).loop_mode = Animation.LOOP_NONE
+		var ra := anim.get_animation(roll_clip)
+		ra.loop_mode = Animation.LOOP_NONE
 		anim.speed_scale = 1.0
 		current_anim = roll_clip
-		anim.play(roll_clip, 0.05, 1.35 if use_twirl else 1.45)
+		anim.play(roll_clip, 0.04, 1.55 if use_twirl else 1.45)
+		if use_twirl and ra.length > 0.5:
+			anim.seek(minf(0.26, ra.length * 0.22), true)
 	else:
 		current_anim = ""
 		busy = false
@@ -1388,13 +1391,7 @@ func _combo_step() -> void:
 		var rt: float = float(rel[i]) * clip_len if use_frac else float(rel[i])
 		events.append([rt, _step_hit.bind(step, i == rel.size() - 1)])
 
-	var use_water_fx: bool = element == WATER
-	if use_water_fx:
-		_water_hands(true, clip_name == "waterBend")
-
 	var finished: bool = await _run_move(clip_name, float(step["start"]), float(step["end"]), events, float(step.get("speed", 1.0)))
-	if use_water_fx:
-		_water_hands(false)
 	if not finished:
 		combo_buffered = false
 		return
@@ -1437,7 +1434,7 @@ func _heavy() -> void:
 	var aim := _aim_direction()
 	model.rotation.y = atan2(aim.x, aim.z)
 	if element == WATER and anim.has_animation("waterBend"):
-		_water_move(_heavy_hit, 1.65)
+		_water_move(_heavy_hit, 1.85, false)
 		return
 	var h: Dictionary = Bend.HEAVY
 	_run_move(h["clip"], h["start"], h["end"], [[h["release"], _heavy_hit]])
@@ -1446,11 +1443,14 @@ func _heavy() -> void:
 func _heavy_hit() -> void:
 	var origin := hand.global_position
 	var aim := _smart_aim(origin)
+	if element == WATER:
+		# Pure ground Ice-Spike Trail (just like Earth's rock trail — NO flying airplane wave!)
+		Fx.ice_wave_line(get_parent(), Vector3(global_position.x, floor_y, global_position.z), aim, self, 9, 2.45)
+		add_shake(0.20)
+		return
 	_shoot(aim, origin, float(Bend.HEAVY["dmg"]), float(Bend.HEAVY["size"]), 0, Bend.HEAVY_STYLE[element])
 	if element == EARTH and is_on_floor():
 		Fx.earth_wave_line(get_parent(), Vector3(global_position.x, floor_y, global_position.z), aim, self, 6, 2.5)
-	elif element == WATER and is_on_floor():
-		Fx.ice_wave_line(get_parent(), Vector3(global_position.x, floor_y, global_position.z), aim, self, 6, 2.4)
 	add_shake(0.18)
 
 
@@ -1466,12 +1466,13 @@ func _earth_cast_clip() -> Array:
 
 
 # ---------- Water move ----------
-func _water_move(action: Callable, speed_override := 0.0) -> void:
+func _water_move(action: Callable, speed_override := 0.0, show_aura := true) -> void:
 	if not anim.has_animation("waterBend"):
 		action.call()
 		return
-	_water_hands(true, true)
-	Fx.ring(get_parent(), global_position + Vector3(0, 0.08, 0), Color(0.45, 0.84, 1.0, 0.55), 2.0, 0.35)
+	if show_aura:
+		_water_hands(true, true)
+		Fx.ring(get_parent(), global_position + Vector3(0, 0.08, 0), Color(0.45, 0.84, 1.0, 0.55), 2.0, 0.35)
 	var spd := speed_override if speed_override > 0.0 else float(Bend.WATERBEND.get("speed", 1.45))
 	var ok: bool = await _run_move("waterBend", Bend.WATERBEND["start"], Bend.WATERBEND["gather"], [], spd)
 	if not ok or dead or down or frozen > 0.0:
